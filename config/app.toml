@@ -1,0 +1,35 @@
+[redis]
+# 阿里云日常练习
+host = "8.153.87.230"
+port = 5010
+# 公司环境
+#host = "10.102.1.35"
+#port = 30256
+password = "Wanji@300552!"
+db = 0
+
+[kafka]
+# 阿里云日常练习
+bootstrap_servers = "8.153.87.230:5011"
+# 公司环境
+# bootstrap_servers = "106.120.201.126:14576"
+
+[main]
+# 阿里云日常练习
+control = "control1757915430798channel"
+# 公司环境
+# control = "control1760173940082channel"
+status = "STATUSResult"
+
+
+[test]
+# 注入机监控模拟（注入机发的数据，非域控发）
+monitor_flag = false
+
+[logging]
+# 可选: DEBUG, INFO, WARNING, ERROR, CRITICAL
+level = "INFO"
+# 是否写入文件
+log_to_file = true
+# 日志文件路径（当 log_to_file = true 时生效）
+log_file = "app.log"

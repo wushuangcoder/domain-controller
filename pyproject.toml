@@ -1,0 +1,16 @@
+[project]
+name = "domain-controller"
+version = "0.1.0"
+description = "域控+算法"
+requires-python = ">=3.13"
+dependencies = [
+    "confluent-kafka>=2.12.1",
+    "matplotlib>=3.10.7",
+    "networkx>=3.5",
+    "osmnx>=2.0.6",
+    "pyinstaller>=6.16.0",
+    "pyproj>=3.7.2",
+    "redis>=7.0.0",
+    "scenariogeneration>=0.16.2",
+    "scikit-learn>=1.7.2",
+]
