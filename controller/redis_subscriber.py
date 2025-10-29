@@ -11,6 +11,8 @@ class RedisSubscriber:
 
         # 动态通道回调映射：channel -> callback(channel: str, raw_message: str)
         self._channel_callbacks: Dict[str, Callable[[str, str], None]] = {}
+        # 跟踪 Redis pubsub 实际已订阅的 channel，避免重复 subscribe()
+        self._subscribed_channels: set = set()
         self._channel_lock = threading.Lock()
 
         # 控制监听循环
@@ -43,17 +45,26 @@ class RedisSubscriber:
         with self._channel_lock:
             if channel in self._channel_callbacks:
                 self.logger.warning(f"⚠️ 通道 {channel} 已订阅，覆盖旧回调")
+            else:
+                # 仅当 Redis pubsub 尚未订阅该 channel 时才真正订阅
+                if channel not in self._subscribed_channels:
+                    self._pubsub.subscribe(channel)
+                    self._subscribed_channels.add(channel)
+                    self.logger.info(f"✅ 已订阅通道: {channel}")
+                else:
+                    self.logger.debug(f"ℹ️ 通道 {channel} 已在 Redis 中订阅，仅更新回调（理论上不应发生）")
             self._channel_callbacks[channel] = callback
-            self._pubsub.subscribe(channel)
-            self.logger.info(f"✅ 已订阅通道: {channel}")
 
     def unsubscribe(self, channel: str) -> None:
         """取消订阅指定通道"""
         with self._channel_lock:
             if channel in self._channel_callbacks:
                 del self._channel_callbacks[channel]
-                self._pubsub.unsubscribe(channel)
-                self.logger.info(f"✅ 已取消订阅通道: {channel}")
+                # 如果该 channel 不再有任何回调，且已被订阅，则取消 Redis 订阅
+                if channel in self._subscribed_channels:
+                    self._pubsub.unsubscribe(channel)
+                    self._subscribed_channels.discard(channel)
+                    self.logger.info(f"✅ 已取消订阅通道: {channel}")
             else:
                 self.logger.warning(f"⚠️ 通道 {channel} 未订阅")
 
@@ -62,9 +73,11 @@ class RedisSubscriber:
         with self._channel_lock:
             channels = list(self._channel_callbacks.keys())
             self._channel_callbacks.clear()
-            if channels:
-                self._pubsub.unsubscribe(*channels)
-                self.logger.info(f"✅ 已取消所有订阅通道: {channels}")
+            if self._subscribed_channels:
+                self._pubsub.unsubscribe(*self._subscribed_channels)
+                unsubscribed = list(self._subscribed_channels)
+                self._subscribed_channels.clear()
+                self.logger.info(f"✅ 已取消所有订阅通道: {unsubscribed}")
 
     def get_subscribed_channels(self) -> list:
         with self._channel_lock:
@@ -110,9 +123,6 @@ class RedisSubscriber:
                             self.logger.exception(f"💥 通道 {channel} 的消息处理出错")
                     else:
                         self.logger.debug(f"📥 收到消息但无回调（可能刚取消订阅）: {channel} -> {raw_str[:80]}")
-
-                # 可选：定期日志（调试用）
-                # time.sleep(0.01)
 
         except KeyboardInterrupt:
             self.logger.info("🛑 收到中断信号，停止监听")

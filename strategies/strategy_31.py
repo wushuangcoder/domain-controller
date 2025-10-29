@@ -66,6 +66,7 @@ class Strategy31(CommandStrategy):
 
     def handle(self, parsed_json: Dict[str, Any]) -> None:
         logger = LoggerSetup.get_logger()
+        logger.info(f"收到3.1协议: {parsed_json}")
 
         # 解析3.1协议获取必要字段
         params = parsed_json.get("params")
@@ -84,7 +85,7 @@ class Strategy31(CommandStrategy):
         logger.info(f"✅ 解析完成: 共 {total_points} 个轨迹点")
         device_context.set_waypoints(trajectories)
 
-        # 生成轨迹
+        # 生成主车轨迹
         trajectory = simulate_from_waypoint_objects(device_context.get_waypoints())
         device_context.clear_simulation_queue()
         device_context.enqueue_main_batch(trajectory)

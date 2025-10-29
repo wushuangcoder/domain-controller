@@ -1,4 +1,3 @@
-from datetime import datetime, timezone
 from typing import Optional, Dict, Any, List
 
 
@@ -123,7 +122,7 @@ class TrajectoryBuilder:
             locationStatus: int = 1,
             chassisStatus: int = 1,
             blinkerStatus: int = 0,
-            isPerception: int = 1,
+            isPerception: int = 0,
             # 可选字段
             angularVelocityX: Optional[float] = None,
             futurePlanList: Optional[List[Dict]] = None,

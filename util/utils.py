@@ -1,10 +1,6 @@
-# utils.py
 import random
 import time
-import threading
-from collections import deque
-from typing import Any, Optional, Union, Dict
-import redis
+from typing import Any, Optional, Dict
 
 
 def to_bool(value: Any, default: bool = False) -> bool:
@@ -114,3 +110,89 @@ def mock_implanter_monitor_data(
         "outrxRate": round(outrx_rate, 2),
         "inrxRate": round(inrx_rate, 2),
     }
+
+
+def perturb_coord(lat, lng, max_perturbation=5e-5):
+    """
+    在原始经纬度的小数第4~5位范围内（约±5米）添加随机扰动，
+    返回扰动后的经纬度，保留原始精度（不主动截断）。
+
+    参数:
+        lat (float): 原始纬度
+        lng (float): 原始经度
+        max_perturbation (float): 最大扰动量，默认 0.00005（5e-5）
+
+    返回:
+        (new_lat, new_lng): 扰动后的经纬度（float，保持高精度）
+    """
+    # 生成 [-max_perturbation, +max_perturbation] 的随机偏移
+    delta_lat = random.uniform(-max_perturbation, max_perturbation)
+    delta_lng = random.uniform(-max_perturbation, max_perturbation)
+
+    new_lat = lat + delta_lat
+    new_lng = lng + delta_lng
+
+    # 可选：确保不越界
+    new_lat = max(-90.0, min(90.0, new_lat))
+    new_lng = max(-180.0, min(180.0, new_lng))
+
+    return new_lat, new_lng
+
+
+def generate_unique_random_numbers(start, end, count):
+    """
+    在 [start, end] 范围内生成 count 个互不相同的随机整数。
+
+    参数:
+        start (int): 范围起始（包含）
+        end (int): 范围结束（包含）
+        count (int): 要生成的随机数个数
+
+    返回:
+        list[int]: 不重复的随机整数列表
+
+    异常:
+        ValueError: 如果 count > (end - start + 1)
+    """
+    if start > end:
+        raise ValueError("start 不能大于 end")
+
+    total_numbers = end - start + 1
+    if count > total_numbers:
+        raise ValueError(f"无法在 [{start}, {end}] 范围内生成 {count} 个不重复的数（最多 {total_numbers} 个）")
+
+    return random.sample(range(start, end + 1), count)
+
+
+def split_list(lst, n):
+    """
+    将列表分成 n 个子列表（长度尽可能相等）
+
+    参数:
+        lst: 原始列表
+        n: 子列表数量（正整数）
+
+    返回:
+        list of lists
+    """
+    if n <= 0:
+        raise ValueError("n 必须大于 0")
+    if n >= len(lst):
+        return [[x] for x in lst] + [[] for _ in range(n - len(lst))]
+
+    k, m = divmod(len(lst), n)  # k=基础长度, m=前m个子列表多1个元素
+    return [lst[i * k + min(i, m):(i + 1) * k + min(i + 1, m)] for i in range(n)]
+
+
+# 示例使用
+if __name__ == "__main__":
+    original_lat = 31.291968618145873
+    original_lng = 121.20371723792036
+
+    print("原始坐标:")
+    print(f"  {original_lat}, {original_lng}")
+
+    print("\n扰动后（多次示例）:")
+    for i in range(5):
+        lat, lng = perturb_coord(original_lat, original_lng)
+        print(f"  {lat}, {lng}")

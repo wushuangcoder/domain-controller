@@ -15,8 +15,10 @@ bootstrap_servers = "8.153.87.230:5011"
 # bootstrap_servers = "106.120.201.126:14576"
 
 [main]
-# 阿里云日常练习
-control = "control1757915430798channel"
+# 阿里云日常练习-域控
+# control = "control1751006499228channel"
+# 阿里云日常练习-实车-交规符合性测试
+control = "control1761124133717channel"
 # 公司环境
 # control = "control1760173940082channel"
 status = "STATUSResult"
@@ -25,6 +27,8 @@ status = "STATUSResult"
 [test]
 # 注入机监控模拟（注入机发的数据，非域控发）
 monitor_flag = false
+# 感知数据模拟开关
+perception_flag = true
 
 [logging]
 # 可选: DEBUG, INFO, WARNING, ERROR, CRITICAL

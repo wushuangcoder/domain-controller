@@ -14,7 +14,8 @@ from model.trajectory import TrajectoryBuilder
 from util.device_context import device_context
 from util.logger_setup import LoggerSetup
 from util.monitor_data_context import monitor_data_context
-from util.utils import to_bool, mock_implanter_monitor_data, build_monitor_message
+from util.utils import to_bool, mock_implanter_monitor_data, build_monitor_message, generate_unique_random_numbers, \
+    split_list, perturb_coord
 from .base_strategy import CommandStrategy
 
 
@@ -150,6 +151,9 @@ class Strategy41(CommandStrategy):
     receive_fps = 0
     receive_fps_lock = threading.Lock()
 
+    #  随机数
+    random_numbers: List[int]
+
     # kafka
     producer = KafkaProducerSingleton()
 
@@ -192,7 +196,11 @@ class Strategy41(CommandStrategy):
         # 启动任务，发送自身轨迹
         counter = [0]
 
-        # 2. 构建 4.2-1 响应
+        if self.config:
+            if to_bool(self.config.get("perception_flag")):
+                self.random_numbers = generate_unique_random_numbers(10000, 100000, 100)
+
+        # 2. 构建 4.2 响应
         def build_message():
             now = datetime.now(ZoneInfo("Asia/Shanghai"))
             timestamp = now.strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
@@ -245,6 +253,10 @@ class Strategy41(CommandStrategy):
 
             # 构造消息（统一逻辑）
             trajectory_list = [trajectory]
+
+            # 感知车辆数据
+            self.mock_perception_data(trajectory, trajectory_list)
+
             self_data = ReportBuilder.build(
                 "trajectory",
                 trajectory_list,
@@ -262,7 +274,7 @@ class Strategy41(CommandStrategy):
                     source=self.main_channel_merge,
                     timestamp=global_time_stamp,
                     timestampType="",
-                    value=[trajectory]
+                    value=trajectory_list
                 )
                 participant_trajectories.append(av_traj)
                 # 处理仿真数据
@@ -434,3 +446,86 @@ class Strategy41(CommandStrategy):
                     channel_type="inject_start",
                     backend="kafka"
                 )
+
+    def mock_perception_data(self, trajectory: Dict[str, Any], trajectory_list: List[Dict[str, Any]]):
+        if self.config:
+            if to_bool(self.config.get("perception_flag")):
+                device_id_number = split_list(self.random_numbers, 3)
+                # 生成感知锥桶数据（ROAD_CONE-11）
+                trajectory_list.extend(generate_perception_cone_bucket_data(device_id_number[0], trajectory))
+                # 生成感知车数据（小客车-PASSENGER_CAR-1   大客车-BUS-3）
+                trajectory_list.extend(generate_perception_car_data(device_id_number[1], trajectory))
+                # 生成感知未知类型数据（UNKNOWN-10）
+                trajectory_list.extend(generate_perception_unknown_data(device_id_number[2], trajectory))
+                pass
+
+
+def generate_perception_cone_bucket_data(random_numbers: List[int], trajectory: Dict[str, Any]) -> List[Dict[str, Any]]:
+    waypoints = device_context.get_waypoints()
+    # 获取起点经纬度
+    first_point = waypoints[0]
+    result: List[Dict[str, Any]] = []
+    # 最大9
+    for i in range(2):
+        perturbation_value = i + 1 / 10000.0
+        longitude = first_point.get("longitude") + perturbation_value
+        latitude = first_point.get("latitude") + perturbation_value
+        result.append(TrajectoryBuilder.build_minimal(
+            id=str(random_numbers[i]),
+            frameId=trajectory["frameId"],
+            timestamp=trajectory["timestamp"],
+            globalTimeStamp=trajectory["globalTimeStamp"],
+            longitude=longitude,
+            latitude=latitude,
+            courseAngle=0,
+            speed=0,
+            isPerception=1,
+            vehicleType=11,
+            name="锥桶-" + str(i),
+            driveType=0,
+        ))
+    return result
+
+
+def generate_perception_car_data(random_numbers: List[int], trajectory: Dict[str, Any]) -> List[Dict[str, Any]]:
+    result: List[Dict[str, Any]] = []
+    # 最大10
+    for i in range(3):
+        latitude, longitude = perturb_coord(trajectory["latitude"], trajectory["longitude"])
+        result.append(TrajectoryBuilder.build_minimal(
+            id=str(random_numbers[0]),
+            frameId=trajectory["frameId"],
+            timestamp=trajectory["timestamp"],
+            globalTimeStamp=trajectory["globalTimeStamp"],
+            longitude=longitude,
+            latitude=latitude,
+            courseAngle=0,
+            speed=0,
+            isPerception=1,
+            vehicleType=1,
+            name="感知车-" + str(i),
+            driveType=0,
+        ))
+    return result
+
+
+def generate_perception_unknown_data(random_numbers: List[int], trajectory: Dict[str, Any]) -> List[Dict[str, Any]]:
+    result: List[Dict[str, Any]] = []
+    # 最大10
+    for i in range(2):
+        latitude, longitude = perturb_coord(trajectory["latitude"], trajectory["longitude"])
+        result.append(TrajectoryBuilder.build_minimal(
+            id=str(random_numbers[0]),
+            frameId=trajectory["frameId"],
+            timestamp=trajectory["timestamp"],
+            globalTimeStamp=trajectory["globalTimeStamp"],
+            longitude=longitude,
+            latitude=latitude,
+            courseAngle=0,
+            speed=0,
+            isPerception=1,
+            vehicleType=10,
+            name="未知类型-" + str(i),
+            driveType=0,
+        ))
+    return result
