@@ -481,7 +481,7 @@ def generate_perception_cone_bucket_data(random_numbers: List[int], trajectory: 
             speed=0,
             isPerception=1,
             vehicleType=11,
-            name="锥桶-" + str(i),
+            name=f"锥桶-" + str(i),
             driveType=0,
         ))
     return result
@@ -493,7 +493,7 @@ def generate_perception_car_data(random_numbers: List[int], trajectory: Dict[str
     for i in range(3):
         latitude, longitude = perturb_coord(trajectory["latitude"], trajectory["longitude"])
         result.append(TrajectoryBuilder.build_minimal(
-            id=str(random_numbers[0]),
+            id=str(random_numbers[i]),
             frameId=trajectory["frameId"],
             timestamp=trajectory["timestamp"],
             globalTimeStamp=trajectory["globalTimeStamp"],
@@ -503,7 +503,7 @@ def generate_perception_car_data(random_numbers: List[int], trajectory: Dict[str
             speed=0,
             isPerception=1,
             vehicleType=1,
-            name="感知车-" + str(i),
+            name=f"感知车-" + str(i),
             driveType=0,
         ))
     return result
@@ -515,7 +515,7 @@ def generate_perception_unknown_data(random_numbers: List[int], trajectory: Dict
     for i in range(2):
         latitude, longitude = perturb_coord(trajectory["latitude"], trajectory["longitude"])
         result.append(TrajectoryBuilder.build_minimal(
-            id=str(random_numbers[0]),
+            id=str(random_numbers[i]),
             frameId=trajectory["frameId"],
             timestamp=trajectory["timestamp"],
             globalTimeStamp=trajectory["globalTimeStamp"],
@@ -525,7 +525,7 @@ def generate_perception_unknown_data(random_numbers: List[int], trajectory: Dict
             speed=0,
             isPerception=1,
             vehicleType=10,
-            name="未知类型-" + str(i),
+            name=f"未知类型-" + str(i),
             driveType=0,
         ))
     return result
