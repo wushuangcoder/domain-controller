@@ -28,7 +28,9 @@ status = "STATUSResult"
 # 注入机监控模拟（注入机发的数据，非域控发）
 monitor_flag = false
 # 感知数据模拟开关
-perception_flag = true
+perception_flag = false
+# 仿真数据模拟开关
+simulation_flag = false
 
 [logging]
 # 可选: DEBUG, INFO, WARNING, ERROR, CRITICAL

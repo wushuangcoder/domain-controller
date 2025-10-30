@@ -2,6 +2,9 @@ import threading
 from typing import Optional, List, Dict, Any
 from collections import deque
 
+# 仿真数据队列长度（太短导致仿真数据闪烁，太长导致融合的仿真数据时间滞后）
+SIMULATION_QUEUE_LENGTH = 5
+
 
 class DeviceContext:
     _instance: Optional['DeviceContext'] = None
@@ -24,7 +27,7 @@ class DeviceContext:
                     instance._main_queue: deque[Dict[str, Any]] = deque()
                     instance._main_queue_lock = threading.Lock()
 
-                    instance._simulation_queue: deque[Dict[str, Any]] = deque(maxlen=3)
+                    instance._simulation_queue: deque[Dict[str, Any]] = deque(maxlen=SIMULATION_QUEUE_LENGTH)
                     instance._simulation_queue_lock = threading.Lock()
 
                     cls._instance = instance
