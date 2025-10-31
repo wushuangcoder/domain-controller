@@ -13,6 +13,7 @@ from model.self_data import ReportBuilder
 from model.trajectory import TrajectoryBuilder
 from util.device_context import device_context
 from util.logger_setup import LoggerSetup
+from util.utils import split_list
 from util.utils_41 import Strategy41Utils
 from .base_strategy import CommandStrategy
 from .strategy_41_helper.data_generators.mock_simulation_data import MockSimulationData
@@ -160,7 +161,7 @@ class Strategy41(CommandStrategy):
 
             if Strategy41Utils.should_enable_perception(self.config):
                 nums = self.random_numbers
-                split_nums = [nums[:2], nums[2:5], nums[5:7]]
+                split_nums = split_list(nums, 3)
                 trajectory_list.extend(generate_perception_cone_bucket_data(split_nums[0], trajectory))
                 trajectory_list.extend(generate_perception_car_data(split_nums[1], trajectory))
                 trajectory_list.extend(generate_perception_unknown_data(split_nums[2], trajectory))

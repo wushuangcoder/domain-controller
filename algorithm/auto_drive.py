@@ -190,7 +190,7 @@ if __name__ == "__main__":
             "longitude": 116.407400,
             "latitude": 39.904200,
             "courseAngle": 92.5,
-            "speed": 10.0
+            "speed": 30.0
         },
         {
             "longitude": 116.420000,
@@ -203,4 +203,7 @@ if __name__ == "__main__":
     trajectory = simulate_from_waypoint_objects(input_waypoints)
     print("\n返回的轨迹点（前3个）:")
     for pt in trajectory[:3]:
+        print(pt)
+    print("\n返回后三个轨迹点：")
+    for pt in trajectory[-3:]:
         print(pt)
