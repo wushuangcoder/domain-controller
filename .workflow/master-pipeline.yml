@@ -1,55 +1,68 @@
-version: 2
+version: '1.0'
+name: master-pipeline
+displayName: MasterPipeline
 
 stages:
-  - build
-  - release
+  - stage:
+    name: compile
+    displayName: 编译
+    steps:
+      - step: custom@shell
+        name: install_dependencies_and_build
+        displayName: 安装依赖并构建
+        image: python:3.12-slim
+        commands:
+          # 更新包管理器并安装必要的系统依赖
+          - apt-get update && apt-get install -y --no-install-recommends \
+              librdkafka1 \
+              libgeos-dev libproj-dev libspatialindex-dev \
+              libxcb1 libx11-xcb1 \
+              gcc g++ libpython3-dev patchelf
+          # 升级 pip 并设置清华源
+          - python3 -m pip install --upgrade pip
+          - pip3 config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple
+          # 使用 pyproject.toml 安装项目及其所有依赖
+          - pip3 install --no-cache-dir -e .
+          # 安装 PyInstaller
+          - pip3 install --no-cache-dir pyinstaller
+          # 使用 PyInstaller 打包 main.py 成为单文件可执行程序
+          - pyinstaller \
+              --onefile \
+              --name domain-controller \
+              --collect-all osmnx \
+              --collect-all scenariogeneration \
+              --collect-all matplotlib \
+              --hidden-import networkx.algorithms.isomorphism \
+              --hidden-import sklearn.utils._cython_blas \
+              main.py
+          # 创建制品目录并将打包好的可执行文件复制进去
+          - mkdir -p ./dist-artifact
+          - cp ./dist/domain-controller ./dist-artifact/
+          - tar -czvf ./dist-artifact/domain-controller-linux-x64.tar.gz -C ./dist-artifact domain-controller
+        artifacts:
+          - name: BUILD_ARTIFACT
+            path:
+              - ./dist-artifact/
 
-build_job:
-  stage: build
-  image: python:3.12-slim
-  before_script:
-    - apt-get update && apt-get install -y --no-install-recommends \
-        librdkafka1 \
-        libgeos-dev libproj-dev libspatialindex-dev \
-        libxcb1 libx11-xcb1 \
-        gcc g++ libpython3-dev patchelf
-    - pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple
-    - python -m pip install --upgrade pip
-    - pip install --no-cache-dir -e .
-    - pip install --no-cache-dir pyinstaller
-  script:
-    - pyinstaller \
-        --onefile \
-        --name domain-controller \
-        --collect-all osmnx \
-        --collect-all scenariogeneration \
-        --collect-all matplotlib \
-        --hidden-import networkx.algorithms.isomorphism \
-        --hidden-import sklearn.utils._cython_blas \
-        main.py
-    - mkdir -p dist-artifact
-    - cp dist/domain-controller dist-artifact/
-    - tar -czvf dist-artifact/domain-controller-linux-x64.tar.gz -C dist-artifact domain-controller
-  artifacts:
-    name: domain-controller-linux-${GITEE_COMMIT_SHORT_SHA}
-    paths:
-      - dist-artifact/domain-controller-linux-x64.tar.gz
-    expire_in: 7 days
+      - step: publish@general_artifacts
+        name: publish_general_artifacts
+        displayName: 上传制品
+        dependArtifact: BUILD_ARTIFACT
+        artifactName: output
 
-release_job:
-  stage: release
-  image: alpine:latest
-  script:
-    - echo "手动发布阶段：可在此调用 Gitee API 上传制品"
-  when: manual
-  dependencies:
-    - build_job
-  artifacts:
-    paths:
-      - dist-artifact/domain-controller-linux-x64.tar.gz
+  - stage:
+    name: release
+    displayName: 发布
+    steps:
+      - step: publish@release_artifacts
+        name: publish_release_artifacts
+        displayName: '发布'
+        dependArtifact: output
+        version: '1.0.0.0'
+        autoIncrement: true
 
-# ✅ 关键修正：使用 triggers（复数）
 triggers:
   push:
     branches:
-      - master
+      include:
+        - master
