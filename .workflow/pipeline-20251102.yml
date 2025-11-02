@@ -1,0 +1,42 @@
+version: '1.0'
+name: pipeline-20251102
+displayName: pipeline-20251102
+triggers:
+  trigger: auto
+  push:
+    branches:
+      precise:
+        - master
+stages:
+  - name: stage-f72f6acb
+    displayName: 编译
+    strategy: naturally
+    trigger: auto
+    executor: []
+    steps:
+      - step: build@python
+        name: build_python
+        displayName: Python 构建
+        pythonVersion: '3.12'
+        commands:
+          - pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple
+          - '# 可以使用pip下载依赖'
+          - pip install --no-cache-dir -e .
+          - python --version
+          - pyinstaller \
+          - '              --onefile \'
+          - '              --name domain-controller \'
+          - '              --collect-all osmnx \'
+          - '              --collect-all scenariogeneration \'
+          - '              --collect-all matplotlib \'
+          - '              --hidden-import networkx.algorithms.isomorphism \'
+          - '              --hidden-import sklearn.utils._cython_blas \'
+          - '              main.py'
+        artifacts:
+          - name: BUILD_ARTIFACT
+            path:
+              - ./
+        caches: []
+        notify: []
+        strategy:
+          retry: '0'
