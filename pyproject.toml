@@ -2,7 +2,7 @@
 name = "domain-controller"
 version = "0.1.0"
 description = "域控+算法"
-requires-python = ">=3.13"
+requires-python = ">=3.12"
 dependencies = [
     "confluent-kafka>=2.12.1",
     "matplotlib>=3.10.7",
