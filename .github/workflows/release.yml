@@ -1,0 +1,85 @@
+name: Build & Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'  # 匹配 v1.0.0, v0.1.0 等
+
+permissions:
+  contents: write  # 用于创建 release 和上传 asset
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: linux-x86_64
+            archive_ext: tar.gz
+          - os: windows-latest
+            name: windows-x86_64
+            archive_ext: zip
+          - os: macos-latest
+            name: darwin-x86_64
+            archive_ext: tar.gz
+          - os: macos-14  # Apple Silicon (M1/M2/M3)
+            name: darwin-arm64
+            archive_ext: tar.gz
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        run: |
+          pip install --upgrade pip
+          pip install uv
+
+      - name: Install project and dev dependencies
+        run: uv pip install -e ".[dev]"
+
+      - name: Run build script
+        run: uv run python build.py
+
+      - name: Find and upload artifact
+        shell: bash
+        run: |
+          # 根据操作系统确定归档名前缀
+          if [[ "${{ matrix.os }}" == *"windows"* ]]; then
+            ARCHIVE="domain-controller-windows-x86_64.zip"
+          elif [[ "${{ matrix.name }}" == "darwin-arm64" ]]; then
+            ARCHIVE="domain-controller-darwin-arm64.tar.gz"
+          elif [[ "${{ matrix.name }}" == "darwin-x86_64" ]]; then
+            ARCHIVE="domain-controller-darwin-x86_64.tar.gz"
+          else
+            ARCHIVE="domain-controller-linux-x86_64.tar.gz"
+          fi
+
+          echo "Uploading: $ARCHIVE"
+          if [ ! -f "dist/$ARCHIVE" ]; then
+            echo "❌ Archive not found: dist/$ARCHIVE"
+            ls -la dist/
+            exit 1
+          fi
+
+          gh release upload "${GITHUB_REF#refs/tags/}" "dist/$ARCHIVE" --clobber
+
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create Release (only once)
+        if: matrix.os == 'ubuntu-latest'  # 只在第一个 job 创建 release
+        run: |
+          gh release create "${GITHUB_REF#refs/tags/}" \
+            --title "Release ${GITHUB_REF#refs/tags/}" \
+            --notes "Automated build for ${{ github.ref_name }}"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
