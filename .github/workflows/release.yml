@@ -1,58 +1,74 @@
-name: Build & Release
+# 工作流名称：构建并发布跨平台可执行包
+name: 构建与发布
 
+# 触发条件：当推送符合 v*.*.* 格式的标签时（如 v0.1.0、v1.2.3）
 on:
   push:
     tags:
-      - 'v*.*.*'  # 匹配 v1.0.0, v0.1.0 等
+      - 'v*.*.*'
 
+# 授予写入仓库内容的权限（用于创建 Release 和上传附件）
 permissions:
-  contents: write  # 用于创建 release 和上传 asset
+  contents: write
 
 jobs:
+  # 构建任务
   build:
+    # 并行构建多个平台，任一失败不影响其他（fail-fast: false）
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-latest        # Linux (x86_64)
             name: linux-x86_64
             archive_ext: tar.gz
-          - os: windows-latest
+          - os: windows-latest       # Windows (x86_64)
             name: windows-x86_64
             archive_ext: zip
-          - os: macos-latest
+          - os: macos-latest         # macOS Intel (x86_64)
             name: darwin-x86_64
             archive_ext: tar.gz
-          - os: macos-14  # Apple Silicon (M1/M2/M3)
+          - os: macos-14             # macOS Apple Silicon (ARM64)
             name: darwin-arm64
             archive_ext: tar.gz
 
+    # 在指定的操作系统上运行
     runs-on: ${{ matrix.os }}
 
     steps:
-      - name: Checkout code
+      # 步骤 1：检出代码
+      - name: 检出代码
         uses: actions/checkout@v4
 
-      - name: Set up Python 3.12
+      # 步骤 2：设置 Python 3.12 环境
+      - name: 设置 Python 3.12
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Install uv
+      # 步骤 3：安装 uv（超快的 Python 包管理工具）
+      - name: 安装 uv
         run: |
           pip install --upgrade pip
           pip install uv
 
-      - name: Install project and dev dependencies
-        run: uv pip install -e ".[dev]"
+      # 步骤 4：使用 uv 同步项目依赖（含 dev 依赖）
+      # 要求项目根目录存在 pyproject.toml，并已定义 [project.optional-dependencies.dev]
+      # 建议先在本地运行 `uv lock` 生成 uv.lock 以确保可重现
+      - name: 同步项目依赖（含开发依赖）
+        run: uv sync --all-extras
 
-      - name: Run build script
+      # 步骤 5：运行打包脚本（build.py）
+      - name: 执行打包脚本
         run: uv run python build.py
 
-      - name: Find and upload artifact
+      # 步骤 6：上传构建产物到 GitHub Release
+      - name: 上传发布包
         shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}  # 自动注入 GitHub Token
         run: |
-          # 根据操作系统确定归档名前缀
+          # 根据平台确定归档文件名
           if [[ "${{ matrix.os }}" == *"windows"* ]]; then
             ARCHIVE="domain-controller-windows-x86_64.zip"
           elif [[ "${{ matrix.name }}" == "darwin-arm64" ]]; then
@@ -63,23 +79,26 @@ jobs:
             ARCHIVE="domain-controller-linux-x86_64.tar.gz"
           fi
 
-          echo "Uploading: $ARCHIVE"
+          echo "正在上传发布包: $ARCHIVE"
+
+          # 检查文件是否存在
           if [ ! -f "dist/$ARCHIVE" ]; then
-            echo "❌ Archive not found: dist/$ARCHIVE"
+            echo "❌ 错误：未找到构建产物 dist/$ARCHIVE"
+            echo "当前 dist/ 目录内容："
             ls -la dist/
             exit 1
           fi
 
+          # 使用 GitHub CLI 上传到对应 Release
           gh release upload "${GITHUB_REF#refs/tags/}" "dist/$ARCHIVE" --clobber
 
+      # 步骤 7：仅在 Linux 任务中创建 Release（避免重复创建）
+      - name: 创建 GitHub Release（仅一次）
+        if: matrix.os == 'ubuntu-latest'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Create Release (only once)
-        if: matrix.os == 'ubuntu-latest'  # 只在第一个 job 创建 release
         run: |
-          gh release create "${GITHUB_REF#refs/tags/}" \
-            --title "Release ${GITHUB_REF#refs/tags/}" \
-            --notes "Automated build for ${{ github.ref_name }}"
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG="${GITHUB_REF#refs/tags/}"
+          gh release create "$TAG" \
+            --title "发布 $TAG" \
+            --notes "自动化构建的跨平台可执行包。"
