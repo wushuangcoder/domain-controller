@@ -18,7 +18,8 @@ bootstrap_servers = "8.153.87.230:5011"
 # 阿里云日常练习-域控
 # control = "control1751006499228channel"
 # 阿里云日常练习-实车-交规符合性测试
-control = "control1761124133717channel"
+# control = "control1761124133717channel"
+control = "control1761560079067channel"
 # 公司环境
 # control = "control1760173940082channel"
 status = "STATUSResult"

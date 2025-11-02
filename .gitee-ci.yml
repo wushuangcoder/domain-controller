@@ -1,0 +1,41 @@
+# .gitee-ci.yml
+version: 2
+
+stages:
+  - build
+
+build_domain_controller:
+  stage: build
+  image: python:3.12-slim  # 使用 3.12，兼容性更好
+  before_script:
+    # 安装系统依赖
+    - apt-get update
+    - apt-get install -y --no-install-recommends \
+      librdkafka1 \
+      libxcb1 libx11-xcb1 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+      libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xfixes0 \
+      libxcb-render0 libxcb-randr0 libxcb-glx0 \
+      libgeos-dev libproj-dev libspatialindex-dev \
+      gcc g++ libpython3-dev patchelf
+    # 安装项目依赖（使用 pip，因 uv 对 3.12 支持好，但此处保持简单）
+    - pip install --no-cache-dir build pyinstaller
+    - pip install --no-cache-dir -e .
+  script:
+    # 打包：使用 --collect-all 确保 osmnx/scenariogeneration 资源被包含
+    - pyinstaller \
+      --onefile \
+      --name domain-controller \
+      --collect-all osmnx \
+      --collect-all scenariogeneration \
+      --collect-all matplotlib \
+      --hidden-import networkx.algorithms.isomorphism \
+      --hidden-import sklearn.utils._cython_blas \
+      --hidden-import scipy._lib.messagestream \
+      main.py  # 👈 请替换为你的实际入口文件！
+    # 打包成 tar.gz
+    - tar -czvf domain-controller-linux-x64.tar.gz -C dist domain-controller
+  artifacts:
+    name: domain-controller-linux-${CI_COMMIT_SHORT_SHA}
+    paths:
+      - domain-controller-linux-x64.tar.gz
+    expire_in: 1 week
