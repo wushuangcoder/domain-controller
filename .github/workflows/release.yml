@@ -66,31 +66,27 @@ jobs:
       - name: 上传发布包
         shell: bash
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}  # 自动注入 GitHub Token
-        run: |
-          # 根据平台确定归档文件名
-          if [[ "${{ matrix.os }}" == *"windows"* ]]; then
-            ARCHIVE="domain-controller-windows-x86_64.zip"
-          elif [[ "${{ matrix.name }}" == "darwin-arm64" ]]; then
-            ARCHIVE="domain-controller-darwin-arm64.tar.gz"
-          elif [[ "${{ matrix.name }}" == "darwin-x86_64" ]]; then
-            ARCHIVE="domain-controller-darwin-x86_64.tar.gz"
-          else
-            ARCHIVE="domain-controller-linux-x86_64.tar.gz"
-          fi
-
-          echo "正在上传发布包: $ARCHIVE"
-
-          # 检查文件是否存在
-          if [ ! -f "dist/$ARCHIVE" ]; then
-            echo "❌ 错误：未找到构建产物 dist/$ARCHIVE"
-            echo "当前 dist/ 目录内容："
-            ls -la dist/
-            exit 1
-          fi
-
-          # 使用 GitHub CLI 上传到对应 Release
-          gh release upload "${GITHUB_REF#refs/tags/}" "dist/$ARCHIVE" --clobber
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          run: |
+            if [[ "${{ matrix.os }}" == *"windows"* ]]; then
+              ARCHIVE="domain-controller-windows-x86_64.zip"
+            elif [[ "${{ matrix.name }}" == "darwin-arm64" ]]; then
+              ARCHIVE="domain-controller-darwin-arm64.tar.gz"
+            elif [[ "${{ matrix.name }}" == "darwin-x86_64" ]]; then
+              ARCHIVE="domain-controller-darwin-x86_64.tar.gz"
+            else
+              ARCHIVE="domain-controller-linux-x86_64.tar.gz"
+            fi
+            
+            echo "Uploading: $ARCHIVE"
+            
+            if [ ! -f "$ARCHIVE" ]; then
+              echo "❌ Archive not found: ./$ARCHIVE"
+              ls -la
+              exit 1
+            fi
+            
+            gh release upload "${GITHUB_REF#refs/tags/}" "$ARCHIVE" --clobber
 
       # 步骤 7：仅在 Linux 任务中创建 Release（避免重复创建）
       - name: 创建 GitHub Release（仅一次）

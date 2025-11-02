@@ -42,19 +42,20 @@ COLLECT_ALL = [
 # 工具函数
 # ========================
 def run(cmd: list[str], cwd=None):
-    print(f"🚀 Running: {' '.join(cmd)}")
-    result = subprocess.run(cmd, cwd=cwd, text=True)
+    # 使用 ASCII 字符，避免 Windows 编码问题
+    print(f"[RUN] {' '.join(cmd)}")
+    result = subprocess.run(cmd, cwd=cwd, text=True, capture_output=False)
     if result.returncode != 0:
-        print("❌ Command failed!")
+        print("[ERROR] Command failed!")
         sys.exit(1)
 
 
 def ensure_config_exists():
     if not CONFIG_DIR.exists():
-        print(f"⚠️  Warning: {CONFIG_DIR} not found. Skipping config copy.")
+        print(f"[WARN] {CONFIG_DIR} not found. Skipping config copy.")
         return False
     else:
-        print(f"✅ Found config directory at {CONFIG_DIR}")
+        print(f"[INFO] Found config directory at {CONFIG_DIR}")
         return True
 
 
@@ -69,7 +70,8 @@ def get_executable_name():
 # 主流程
 # ========================
 def main():
-    print("📦 Starting build for domain-controller...\n")
+    # ✅ 关键修复：避免使用 emoji（Windows CI 会崩溃）
+    print("[BUILD] Starting build for domain-controller...\n")
 
     # 1. 检查 config 是否存在
     config_exists = ensure_config_exists()
@@ -80,7 +82,7 @@ def main():
     if DIST_DIR.exists():
         shutil.rmtree(DIST_DIR)
 
-    # 3. 构建命令（注意：不再添加 --add-data）
+    # 3. 构建命令
     cmd = [
         sys.executable, "-m", "PyInstaller",
         "--onefile",
@@ -110,30 +112,39 @@ def main():
     exe_name = get_executable_name()
     exe_path = DIST_DIR / exe_name
     if not exe_path.exists():
-        print(f"❌ Build failed: {exe_path} not found!")
+        print(f"[ERROR] Build failed: {exe_path} not found!")
         sys.exit(1)
 
-    print(f"\n✅ Build succeeded! Executable at: {exe_path}")
+    print(f"\n[SUCCESS] Build succeeded! Executable at: {exe_path}")
 
     # 6. 如果 config 存在，复制到 dist/（与可执行文件同级）
     if config_exists:
         config_dst = DIST_DIR / "config"
         shutil.copytree(CONFIG_DIR, config_dst)
-        print(f"📁 Copied config to {config_dst}")
+        print(f"[INFO] Copied config to {config_dst}")
 
     # 7. 创建部署包（tar.gz 或 zip）
     system = platform.system().lower()
     machine = platform.machine().lower()
-    archive_name = f"domain-controller-{system}-{machine}"
+
+    # 标准化架构名（Windows/macOS/Linux 常见命名）
+    if machine in ("x86_64", "amd64"):
+        arch = "x86_64"
+    elif machine in ("arm64", "aarch64"):
+        arch = "arm64"
+    else:
+        arch = machine  # fallback
+
+    archive_name = f"domain-controller-{system}-{arch}"
 
     if system == "windows":
         shutil.make_archive(archive_name, 'zip', DIST_DIR)
-        print(f"📦 Deployment package: {archive_name}.zip")
+        print(f"[ARCHIVE] Deployment package: {archive_name}.zip")
     else:
         shutil.make_archive(archive_name, 'gztar', DIST_DIR)
-        print(f"📦 Deployment package: {archive_name}.tar.gz")
+        print(f"[ARCHIVE] Deployment package: {archive_name}.tar.gz")
 
-    print("\n🎉 Done!")
+    print("\n[DONE] Build and packaging completed successfully!")
 
 
 if __name__ == "__main__":
