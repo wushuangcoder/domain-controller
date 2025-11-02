@@ -4,27 +4,20 @@ stages:
   - build
   - release
 
-# 构建阶段：安装依赖 + 打包
 build_job:
   stage: build
   image: python:3.12-slim
   before_script:
-    # 安装系统级依赖（必须！否则 confluent-kafka / osmnx 会失败）
     - apt-get update && apt-get install -y --no-install-recommends \
         librdkafka1 \
         libgeos-dev libproj-dev libspatialindex-dev \
         libxcb1 libx11-xcb1 \
         gcc g++ libpython3-dev patchelf
-    # 配置 pip 镜像（清华源）
     - pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple
-    # 升级 pip
     - python -m pip install --upgrade pip
-    # ✅ 核心：通过 pyproject.toml 安装项目及其所有依赖
     - pip install --no-cache-dir -e .
-    # 安装 PyInstaller（也可放在 pyproject.toml，但显式安装更清晰）
     - pip install --no-cache-dir pyinstaller
   script:
-    # 使用 PyInstaller 打包 main.py 为单文件可执行程序
     - pyinstaller \
         --onefile \
         --name domain-controller \
@@ -34,7 +27,6 @@ build_job:
         --hidden-import networkx.algorithms.isomorphism \
         --hidden-import sklearn.utils._cython_blas \
         main.py
-    # 打包为 tar.gz 便于分发
     - mkdir -p dist-artifact
     - cp dist/domain-controller dist-artifact/
     - tar -czvf dist-artifact/domain-controller-linux-x64.tar.gz -C dist-artifact domain-controller
@@ -44,23 +36,20 @@ build_job:
       - dist-artifact/domain-controller-linux-x64.tar.gz
     expire_in: 7 days
 
-# 发布阶段：上传到 Gitee 制品库（可选，若需长期存储）
-# 注意：Gitee 制品库需在项目设置中启用
 release_job:
   stage: release
   image: alpine:latest
   script:
-    - echo "发布制品到 Gitee 制品库（需手动在 UI 配置或使用 API）"
-    - echo "当前 Gitee Go v2 暂不直接支持 publish@release_artifacts，建议通过 API 或 UI 管理"
-  when: manual  # 手动触发发布
+    - echo "手动发布阶段：可在此调用 Gitee API 上传制品"
+  when: manual
   dependencies:
     - build_job
   artifacts:
     paths:
       - dist-artifact/domain-controller-linux-x64.tar.gz
 
-# 触发规则
-trigger:
+# ✅ 关键修正：使用 triggers（复数）
+triggers:
   push:
     branches:
       - master
