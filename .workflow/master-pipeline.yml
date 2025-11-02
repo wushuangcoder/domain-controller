@@ -1,50 +1,66 @@
-version: '1.0'
-name: master-pipeline
-displayName: MasterPipeline
+version: 2
+
 stages:
-  - stage: 
-    name: compile
-    displayName: 编译
-    steps:
-      - step: build@python
-        name: build_python
-        displayName: Python 构建
-        pythonVersion: '3.9'
-        # 非必填字段，开启后表示将构建产物暂存，但不会上传到制品库中，7天后自动清除
-        artifacts:
-            # 构建产物名字，作为产物的唯一标识可向下传递，支持自定义，默认为BUILD_ARTIFACT。在下游可以通过${BUILD_ARTIFACT}方式引用来获取构建物地址
-          - name: BUILD_ARTIFACT
-            # 构建产物获取路径，是指代码编译完毕之后构建物的所在路径
-            path:
-              - ./
-        commands:
-          - python3 -m pip install --upgrade pip
-          - pip3 config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple
-          - pip3 install -r requirements.txt
-          - python3 ./main.py
-      - step: publish@general_artifacts
-        name: publish_general_artifacts
-        displayName: 上传制品
-        # 上游构建任务定义的产物名，默认BUILD_ARTIFACT
-        dependArtifact: BUILD_ARTIFACT
-        # 上传到制品库时的制品命名，默认output
-        artifactName: output
-        dependsOn: build_python
-  - stage: 
-    name: release
-    displayName: 发布
-    steps:
-      - step: publish@release_artifacts
-        name: publish_release_artifacts
-        displayName: '发布'
-        # 上游上传制品任务的产出
-        dependArtifact: output
-        # 发布制品版本号
-        version: '1.0.0.0'
-        # 是否开启版本号自增，默认开启
-        autoIncrement: true
-triggers:
+  - build
+  - release
+
+# 构建阶段：安装依赖 + 打包
+build_job:
+  stage: build
+  image: python:3.12-slim
+  before_script:
+    # 安装系统级依赖（必须！否则 confluent-kafka / osmnx 会失败）
+    - apt-get update && apt-get install -y --no-install-recommends \
+        librdkafka1 \
+        libgeos-dev libproj-dev libspatialindex-dev \
+        libxcb1 libx11-xcb1 \
+        gcc g++ libpython3-dev patchelf
+    # 配置 pip 镜像（清华源）
+    - pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple
+    # 升级 pip
+    - python -m pip install --upgrade pip
+    # ✅ 核心：通过 pyproject.toml 安装项目及其所有依赖
+    - pip install --no-cache-dir -e .
+    # 安装 PyInstaller（也可放在 pyproject.toml，但显式安装更清晰）
+    - pip install --no-cache-dir pyinstaller
+  script:
+    # 使用 PyInstaller 打包 main.py 为单文件可执行程序
+    - pyinstaller \
+        --onefile \
+        --name domain-controller \
+        --collect-all osmnx \
+        --collect-all scenariogeneration \
+        --collect-all matplotlib \
+        --hidden-import networkx.algorithms.isomorphism \
+        --hidden-import sklearn.utils._cython_blas \
+        main.py
+    # 打包为 tar.gz 便于分发
+    - mkdir -p dist-artifact
+    - cp dist/domain-controller dist-artifact/
+    - tar -czvf dist-artifact/domain-controller-linux-x64.tar.gz -C dist-artifact domain-controller
+  artifacts:
+    name: domain-controller-linux-${GITEE_COMMIT_SHORT_SHA}
+    paths:
+      - dist-artifact/domain-controller-linux-x64.tar.gz
+    expire_in: 7 days
+
+# 发布阶段：上传到 Gitee 制品库（可选，若需长期存储）
+# 注意：Gitee 制品库需在项目设置中启用
+release_job:
+  stage: release
+  image: alpine:latest
+  script:
+    - echo "发布制品到 Gitee 制品库（需手动在 UI 配置或使用 API）"
+    - echo "当前 Gitee Go v2 暂不直接支持 publish@release_artifacts，建议通过 API 或 UI 管理"
+  when: manual  # 手动触发发布
+  dependencies:
+    - build_job
+  artifacts:
+    paths:
+      - dist-artifact/domain-controller-linux-x64.tar.gz
+
+# 触发规则
+trigger:
   push:
     branches:
-      include:
-        - master
+      - master
