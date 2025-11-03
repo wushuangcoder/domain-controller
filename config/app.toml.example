@@ -1,0 +1,31 @@
+[redis]
+host = "127.0.0.1"
+port = 6379
+password = ""
+db = 0
+
+[kafka]
+bootstrap_servers = "127.0.0.1:9092"
+
+[main]
+# 控制通道
+control = "control1761124133717channel"
+# 状态通道
+status = "STATUSResult"
+
+
+[test]
+# 注入机监控模拟（注入机发的数据，非域控发）
+monitor_flag = false
+# 感知数据模拟开关
+perception_flag = false
+# 仿真数据模拟开关
+simulation_flag = false
+
+[logging]
+# 可选: DEBUG, INFO, WARNING, ERROR, CRITICAL
+level = "INFO"
+# 是否写入文件
+log_to_file = true
+# 日志文件路径（当 log_to_file = true 时生效）
+log_file = "app.log"
