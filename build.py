@@ -6,11 +6,10 @@
 - 依赖通过 uv 安装（需先激活虚拟环境或确保 uv 可用）
 """
 
-import os
-import sys
 import platform
-import subprocess
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 # ========================

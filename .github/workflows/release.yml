@@ -1,100 +1,85 @@
-# 工作流名称：构建并发布跨平台可执行包
 name: 构建与发布
 
-# 触发条件：当推送符合 v*.*.* 格式的标签时（如 v0.1.0、v1.2.3）
 on:
   push:
     tags:
       - 'v*.*.*'
 
-# 授予写入仓库内容的权限（用于创建 Release 和上传附件）
 permissions:
   contents: write
 
 jobs:
-  # 构建任务
-  build:
-    # 并行构建多个平台，任一失败不影响其他（fail-fast: false）
+  create-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # 确保能获取到 tag 和完整历史
+
+      - name: 创建 GitHub Release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          # 获取打 tag 的 commit 的完整提交信息（第一行为标题，后续为正文）
+          COMMIT_MESSAGE=$(git log -1 --pretty=format:%B "$GITHUB_SHA")
+          
+          gh release create "$TAG" \
+            --title "Release $TAG" \
+            --notes "$COMMIT_MESSAGE"
+
+  build-and-upload:
+    needs: create-release
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest        # Linux (x86_64)
+          - os: ubuntu-latest
             name: linux-x86_64
             archive_ext: tar.gz
-          - os: windows-latest       # Windows (x86_64)
+          - os: windows-latest
             name: windows-x86_64
             archive_ext: zip
-          - os: macos-latest         # macOS Intel (x86_64)
-            name: darwin-x86_64
-            archive_ext: tar.gz
-          - os: macos-14             # macOS Apple Silicon (ARM64)
-            name: darwin-arm64
+          # 注意：macos-latest 现在是 ARM64！
+          - os: macos-latest
+            name: darwin-arm64      # ✅ 必须匹配 build.py 输出
             archive_ext: tar.gz
 
-    # 在指定的操作系统上运行
     runs-on: ${{ matrix.os }}
 
     steps:
-      # 步骤 1：检出代码
       - name: 检出代码
         uses: actions/checkout@v4
 
-      # 步骤 2：设置 Python 3.12 环境
       - name: 设置 Python 3.12
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      # 步骤 3：安装 uv（超快的 Python 包管理工具）
       - name: 安装 uv
         run: |
           pip install --upgrade pip
           pip install uv
 
-      # 步骤 4：使用 uv 同步项目依赖（含 dev 依赖）
-      # 要求项目根目录存在 pyproject.toml，并已定义 [project.optional-dependencies.dev]
-      # 建议先在本地运行 `uv lock` 生成 uv.lock 以确保可重现
       - name: 同步项目依赖（含开发依赖）
         run: uv sync --all-extras
 
-      # 步骤 5：运行打包脚本（build.py）
       - name: 执行打包脚本
         run: uv run python build.py
 
-      # 步骤 6：上传构建产物到 GitHub Release
       - name: 上传发布包
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if [[ "${{ matrix.os }}" == *"windows"* ]]; then
-            ARCHIVE="domain-controller-windows-x86_64.zip"
-          elif [[ "${{ matrix.name }}" == "darwin-arm64" ]]; then
-            ARCHIVE="domain-controller-darwin-arm64.tar.gz"
-          elif [[ "${{ matrix.name }}" == "darwin-x86_64" ]]; then
-            ARCHIVE="domain-controller-darwin-x86_64.tar.gz"
-          else
-            ARCHIVE="domain-controller-linux-x86_64.tar.gz"
-          fi
-          
+          ARCHIVE="domain-controller-${{ matrix.name }}.${{ matrix.archive_ext }}"
           echo "Uploading: $ARCHIVE"
-          
+
           if [ ! -f "$ARCHIVE" ]; then
             echo "❌ Archive not found: ./$ARCHIVE"
             ls -la
             exit 1
           fi
-          
-          gh release upload "${GITHUB_REF#refs/tags/}" "$ARCHIVE" --clobber
 
-      # 步骤 7：仅在 Linux 任务中创建 Release（避免重复创建）
-      - name: 创建 GitHub Release（仅一次）
-        if: matrix.os == 'ubuntu-latest'
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          TAG="${GITHUB_REF#refs/tags/}"
-          gh release create "$TAG" \
-            --title "发布 $TAG" \
-            --notes "自动化构建的跨平台可执行包。"
+          gh release upload "${GITHUB_REF#refs/tags/}" "$ARCHIVE" --clobber
