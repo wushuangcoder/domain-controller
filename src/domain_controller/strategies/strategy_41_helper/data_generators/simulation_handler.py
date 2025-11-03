@@ -68,10 +68,15 @@ class SimulationHandler:
             ))
 
         if traffic_light:
+            # 重新封装交通灯数据
+            new_traffic_light = [
+                {'id': d.get('id'), 'value': d.get('value')}
+                for d in traffic_light
+            ]
             participant_trajectories.append(ParticipantTrajectory(
                 role=FusionRole.TRAFFIC_LIGHT.value,
                 source=main_merge_channel,
                 timestamp=timestamp,
                 timestampType="",
-                value=traffic_light
+                value=new_traffic_light
             ))
