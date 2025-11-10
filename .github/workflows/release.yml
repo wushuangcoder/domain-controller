@@ -15,129 +15,71 @@ jobs:
       - name: 检出代码
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 0  # 确保能获取到 tag 和完整历史
 
       - name: 创建 GitHub Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${GITHUB_REF#refs/tags/}"
+          # 获取打 tag 的 commit 的完整提交信息（第一行为标题，后续为正文）
           COMMIT_MESSAGE=$(git log -1 --pretty=format:%B "$GITHUB_SHA")
+          
           gh release create "$TAG" \
             --title "Release $TAG" \
             --notes "$COMMIT_MESSAGE"
 
-  # Linux 构建：使用 Ubuntu 20.04 容器（glibc 2.31）
-  build-linux:
+  build-and-upload:
     needs: create-release
-    runs-on: ubuntu-latest
-    container: ubuntu:20.04
-    steps:
-      - name: 安装系统依赖
-        run: |
-          apt-get update
-          apt-get install -y \
-            python3 python3-pip python3-dev \
-            build-essential \
-            git \
-            gdal-bin libgdal-dev
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: linux-x86_64
+            archive_ext: tar.gz
+          - os: windows-latest
+            name: windows-x86_64
+            archive_ext: zip
+          # 注意：macos-latest 现在是 ARM64！
+          - os: macos-latest
+            name: darwin-arm64
+            archive_ext: tar.gz
 
+    runs-on: ${{ matrix.os }}
+
+    steps:
       - name: 检出代码
         uses: actions/checkout@v4
 
+      - name: 设置 Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
       - name: 安装 uv
-        run: pip3 install --upgrade pip uv
+        run: |
+          pip install --upgrade pip
+          pip install uv
 
       - name: 同步项目依赖（含开发依赖）
-        env:
-          # 可选：显式指定 GDAL config 路径（通常不需要）
-          GDAL_CONFIG: /usr/bin/gdal-config
         run: uv sync --all-extras
 
       - name: 执行打包脚本
         run: uv run python build.py
 
       - name: 上传发布包
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          ARCHIVE="domain-controller-linux-x86_64.tar.gz"
-          if [ ! -f "$ARCHIVE" ]; then
-            echo "❌ Archive not found"
-            ls -la
-            exit 1
-          fi
-          gh release upload "${GITHUB_REF#refs/tags/}" "$ARCHIVE" --clobber
-
-  # Windows 构建
-  build-windows:
-    needs: create-release
-    runs-on: windows-latest
-    steps:
-      - name: 检出代码
-        uses: actions/checkout@v4
-
-      - name: 设置 Python 3.12
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: 安装 uv
-        run: |
-          pip install --upgrade pip
-          pip install uv
-
-      - name: 同步项目依赖
-        run: uv sync --all-extras
-
-      - name: 执行打包脚本
-        run: uv run python build.py
-
-      - name: 上传发布包
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
-        run: |
-          ARCHIVE="domain-controller-windows-x86_64.zip"
-          if [ ! -f "$ARCHIVE" ]; then
-            echo "❌ Archive not found"
-            dir
-            exit 1
-          fi
-          gh release upload "${GITHUB_REF#refs/tags/}" "$ARCHIVE" --clobber
-
-  # macOS 构建（ARM64）
-  build-macos:
-    needs: create-release
-    runs-on: macos-latest
-    steps:
-      - name: 检出代码
-        uses: actions/checkout@v4
-
-      - name: 设置 Python 3.12
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: 安装 uv
-        run: |
-          pip install --upgrade pip
-          pip install uv
-
-      - name: 同步项目依赖
-        run: uv sync --all-extras
-
-      - name: 执行打包脚本
-        run: uv run python build.py
-
-      - name: 上传发布包
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          ARCHIVE="domain-controller-darwin-arm64.tar.gz"
+          ARCHIVE="domain-controller-${{ matrix.name }}.${{ matrix.archive_ext }}"
+          echo "Uploading: $ARCHIVE"
+
           if [ ! -f "$ARCHIVE" ]; then
-            echo "❌ Archive not found"
+            echo "❌ Archive not found: ./$ARCHIVE"
             ls -la
             exit 1
           fi
+
           gh release upload "${GITHUB_REF#refs/tags/}" "$ARCHIVE" --clobber
