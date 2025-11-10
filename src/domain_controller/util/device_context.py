@@ -55,8 +55,12 @@ class DeviceContext:
 
     # ============ 仿真数据队列操作 ============
     def enqueue_simulation_data(self, data: Dict[str, Any]) -> None:
+        if data is None:
+            return
+        if not isinstance(data, dict):
+            return
         with self._simulation_queue_lock:
-            self._simulation_queue.append(dict(data))
+            self._simulation_queue.append(data)
 
     def dequeue_simulation_data(self) -> Optional[Dict[str, Any]]:
         with self._simulation_queue_lock:

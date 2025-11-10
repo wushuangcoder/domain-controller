@@ -74,6 +74,7 @@ class Strategy41(CommandStrategy):
             self.stop_task()
         elif task_type == 1:
             logger.info("✅ 任务开始")
+            self.task_manager.stop_task("3.2")
             self.start_task(protocols)
         else:
             logger.warning("⚠️ 未知的 type")
@@ -104,6 +105,9 @@ class Strategy41(CommandStrategy):
 
         # 启动监控上报任务
         if self.main_channel_monitor:
+            self._start_monitor_task()
+        else:
+            self.main_channel_monitor = self.main_channel + "_monitor"
             self._start_monitor_task()
 
         # 启动注入监控（如启用）
