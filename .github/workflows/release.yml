@@ -83,3 +83,39 @@ jobs:
           fi
 
           gh release upload "${GITHUB_REF#refs/tags/}" "$ARCHIVE" --clobber
+
+  build-and-push-docker-to-aliyun:
+    needs: create-release
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 登录阿里云容器镜像仓库
+        run: |
+          echo "${{ secrets.ALIYUN_REGISTRY_PASSWORD }}" | \
+          docker login --username "${{ secrets.ALIYUN_REGISTRY_USER }}" \
+                       --password-stdin "${{ secrets.ALIYUN_REGISTRY }}"
+
+      - name: 提取版本标签
+        id: get_version
+        run: echo "version=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
+
+      - name: 构建并推送 Docker 镜像
+        env:
+          REGISTRY: ${{ secrets.ALIYUN_REGISTRY }}
+          NAMESPACE: ${{ secrets.ALIYUN_NAME_SPACE }}
+          IMAGE_NAME: domain-controller
+          TAG: ${{ steps.get_version.outputs.version }}
+        run: |
+          FULL_IMAGE="${REGISTRY}/${NAMESPACE}/${IMAGE_NAME}:${TAG}"
+          LATEST_IMAGE="${REGISTRY}/${NAMESPACE}/${IMAGE_NAME}:latest"
+
+          echo "Building and pushing: $FULL_IMAGE"
+          docker build -t "$FULL_IMAGE" -f Dockerfile .
+
+          echo "Tagging latest: $LATEST_IMAGE"
+          docker tag "$FULL_IMAGE" "$LATEST_IMAGE"
+
+          docker push "$FULL_IMAGE"
+          docker push "$LATEST_IMAGE"

@@ -34,7 +34,6 @@ venv.bak/
 
 # uv 相关缓存（可选忽略，通常不需要提交）
 .uv/
-uv.lock
 
 # Pytest cache
 .pytest_cache/

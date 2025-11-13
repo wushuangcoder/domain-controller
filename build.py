@@ -21,21 +21,6 @@ CONFIG_DIR = PROJECT_ROOT / "config"
 DIST_DIR = PROJECT_ROOT / "dist"
 BUILD_DIR = PROJECT_ROOT / "build"
 
-# 隐藏导入（根据你的依赖调整）
-HIDDEN_IMPORTS = [
-    "networkx.algorithms.isomorphism",
-    "sklearn.utils._cython_blas",
-    "scipy._lib._ccallback_c",
-    "pyproj.datadir",
-    "pyproj.exceptions",
-]
-
-# 需要 --collect-all 的包
-COLLECT_ALL = [
-    "osmnx",
-    "scenariogeneration",
-]
-
 
 # ========================
 # 工具函数
@@ -82,27 +67,8 @@ def main():
         shutil.rmtree(DIST_DIR)
 
     # 3. 构建命令
-    cmd = [
-        sys.executable, "-m", "PyInstaller",
-        "--onefile",
-        "--name", "domain-controller",
-        "--distpath", str(DIST_DIR),
-        "--workpath", str(BUILD_DIR),
-        "--specpath", str(PROJECT_ROOT),
-        "--clean",
-        "--noconfirm",
-    ]
-
-    # 添加 collect-all
-    for pkg in COLLECT_ALL:
-        cmd.extend(["--collect-all", pkg])
-
-    # 添加 hidden imports
-    for imp in HIDDEN_IMPORTS:
-        cmd.extend(["--hidden-import", imp])
-
-    # 主入口
-    cmd.append(str(SRC_MAIN))
+    cmd = [sys.executable, "-m", "PyInstaller", "--onefile", "--name", "domain-controller", "--distpath", str(DIST_DIR),
+           "--workpath", str(BUILD_DIR), "--specpath", str(PROJECT_ROOT), "--clean", "--noconfirm", str(SRC_MAIN)]
 
     # 4. 执行打包
     run(cmd)

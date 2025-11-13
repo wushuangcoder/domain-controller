@@ -28,4 +28,4 @@ level = "INFO"
 # 是否写入文件
 log_to_file = true
 # 日志文件路径（当 log_to_file = true 时生效）
-log_file = "app.log"
+log_file = "logs/app.log"
