@@ -127,6 +127,7 @@ class Strategy41(CommandStrategy):
             counter[0] += 1
 
             car_data = device_context.dequeue_main_data()
+            print(car_data)
             device_id = device_context.get_device_id()
             if not device_id:
                 LoggerSetup.get_logger().error("❌ device_id 未设置")

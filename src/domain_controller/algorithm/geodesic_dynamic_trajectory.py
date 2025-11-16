@@ -64,7 +64,7 @@ def interpolate_great_circle(lat1, lon1, lat2, lon2, fraction):
 # 主函数：返回 List[Dict[str, Any]]
 # ======================
 
-def simulate_from_waypoint_objects(waypoints: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+def geodesic_dynamic_trajectory(waypoints: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """
     输入 waypoints: 每个元素为 dict，包含：
         - "longitude": float (度)
@@ -200,7 +200,7 @@ if __name__ == "__main__":
         }
     ]
 
-    trajectory = simulate_from_waypoint_objects(input_waypoints)
+    trajectory = geodesic_dynamic_trajectory(input_waypoints)
     print("\n返回的轨迹点（前3个）:")
     for pt in trajectory[:3]:
         print(pt)

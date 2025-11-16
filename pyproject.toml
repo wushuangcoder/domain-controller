@@ -8,8 +8,12 @@ version = "0.1.0"
 description = "域控+算法描述"
 requires-python = ">=3.12"
 dependencies = [
-    "confluent-kafka>=2.12.1",
+    "confluent-kafka>=2.12.2",
+    "geopy>=2.4.1",
+    "networkx>=3.5",
+    "numpy>=2.3.4",
     "redis>=7.0.0",
+    "scipy>=1.16.3",
 ]
 
 [project.optional-dependencies]

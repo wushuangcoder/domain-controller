@@ -114,3 +114,11 @@ class ConfigLoader:
     @classmethod
     def get_kafka_config(cls) -> Dict[str, Any]:
         return cls._load_config()["kafka"]
+
+    @classmethod
+    def get_map_config(cls) -> Dict[str, Any]:
+        return cls._load_config()["map"]
+
+    @classmethod
+    def get_algorithm_config(cls) -> Dict[str, Any]:
+        return cls._load_config()["algorithm"]

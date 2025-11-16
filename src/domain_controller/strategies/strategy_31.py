@@ -1,10 +1,13 @@
 from typing import Dict, Any, List
 
-from domain_controller.algorithm.auto_drive import simulate_from_waypoint_objects
 from .base_strategy import CommandStrategy
 from domain_controller.util.device_context import device_context
 from domain_controller.util.logger_setup import LoggerSetup
 import time
+
+from domain_controller.controller.config_loader import ConfigLoader
+from ..algorithm_handler.engine import execute_handler
+from ..constants.constant import DEFAULT_ALGORITHM, DEFAULT_SPEED
 
 
 def parse_participant_trajectories(participant_trajectories: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -43,11 +46,11 @@ def parse_participant_trajectories(participant_trajectories: List[Dict[str, Any]
                     speed = point.get("speed")
                     if speed:
                         if speed == 0:
-                            waypoint["speed"] = 20
+                            waypoint["speed"] = DEFAULT_SPEED
                         else:
                             waypoint["speed"] = speed
                     else:
-                        waypoint["speed"] = 20
+                        waypoint["speed"] = DEFAULT_SPEED
 
                 all_participants_waypoints.append(waypoint)
 
@@ -63,6 +66,7 @@ def parse_participant_trajectories(participant_trajectories: List[Dict[str, Any]
 
 class Strategy31(CommandStrategy):
     channel_key = "status"  # 回复发到 data 通道
+    algorithm_config = ConfigLoader.get_algorithm_config()
 
     def handle(self, parsed_json: Dict[str, Any]) -> None:
         logger = LoggerSetup.get_logger()
@@ -86,9 +90,7 @@ class Strategy31(CommandStrategy):
         device_context.set_waypoints(trajectories)
 
         # 生成主车轨迹
-        trajectory = simulate_from_waypoint_objects(device_context.get_waypoints())
-        device_context.clear_simulation_queue()
-        device_context.enqueue_main_batch(trajectory)
+        execute_handler(self.algorithm_config.get("name", DEFAULT_ALGORITHM))
 
         # 2. 构建 3.2 响应（单次 or 周期？根据需求）
         def build_message():
