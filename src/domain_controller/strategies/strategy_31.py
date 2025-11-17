@@ -1,3 +1,4 @@
+import threading
 from typing import Dict, Any, List
 
 from .base_strategy import CommandStrategy
@@ -10,7 +11,8 @@ from ..algorithm_handler.engine import execute_handler
 from ..constants.constant import DEFAULT_ALGORITHM, DEFAULT_SPEED
 
 
-def parse_participant_trajectories(participant_trajectories: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+def parse_participant_trajectories(participant_trajectories: List[Dict[str, Any]], reference_speed) -> List[
+    Dict[str, Any]]:
     """
     解析轨迹，生成结构：List[List[waypoint]]
     - 外层列表：每个 participant（按输入顺序）
@@ -46,11 +48,11 @@ def parse_participant_trajectories(participant_trajectories: List[Dict[str, Any]
                     speed = point.get("speed")
                     if speed:
                         if speed == 0:
-                            waypoint["speed"] = DEFAULT_SPEED
+                            waypoint["speed"] = reference_speed
                         else:
                             waypoint["speed"] = speed
                     else:
-                        waypoint["speed"] = DEFAULT_SPEED
+                        waypoint["speed"] = reference_speed
 
                 all_participants_waypoints.append(waypoint)
 
@@ -64,44 +66,56 @@ def parse_participant_trajectories(participant_trajectories: List[Dict[str, Any]
     return all_participants_waypoints
 
 
+_strategy31_lock = threading.Lock()
+
+
 class Strategy31(CommandStrategy):
     channel_key = "status"  # 回复发到 data 通道
     algorithm_config = ConfigLoader.get_algorithm_config()
+    config = ConfigLoader.get_test_config()
 
     def handle(self, parsed_json: Dict[str, Any]) -> None:
         logger = LoggerSetup.get_logger()
         logger.info(f"收到3.1协议: {parsed_json}")
 
-        # 解析3.1协议获取必要字段
         params = parsed_json.get("params")
-        # 轨迹详情
         participant_trajectories = params.get("participantTrajectories")
-        # 测试类型
-        type = params.get("type")
-        logger.info(f"✅ 测试类型: {type}")
+        test_type = params.get("type")
+        logger.info(f"✅ 测试类型: {test_type}")
 
-        # 解析轨迹详情
-        trajectories = parse_participant_trajectories(participant_trajectories)
+        speed = self.config.get("reference_speed", DEFAULT_SPEED)
+        trajectories = parse_participant_trajectories(participant_trajectories, speed)
 
-        total_points = sum(len(pts) for pts in trajectories)
-        device_context.clear_waypoints()
-
+        # ✅ 修正：trajectories 是扁平列表
+        total_points = len(trajectories)
         logger.info(f"✅ 解析完成: 共 {total_points} 个轨迹点")
-        device_context.set_waypoints(trajectories)
 
-        # 生成主车轨迹
-        execute_handler(self.algorithm_config.get("name", DEFAULT_ALGORITHM))
+        # ✅ 将所有对 device_context 的操作放入锁内
+        with _strategy31_lock:
+            logger.info("开始运行算法")
+            device_context.clear_waypoints()
+            device_context.set_waypoints(trajectories)
 
-        # 2. 构建 3.2 响应（单次 or 周期？根据需求）
+            start_time = time.perf_counter()
+            algo_name = self.algorithm_config.get("name", DEFAULT_ALGORITHM)
+            execute_handler(algo_name)
+            end_time = time.perf_counter()
+            elapsed_ms = (end_time - start_time) * 1000
+
+            device_id = device_context.get_device_id()
+            logger.info(f"⏱️ 算法 '{algo_name}' 执行耗时: {elapsed_ms:.2f} ms")
+
+        # 停止旧任务（注意：stop_task 是否线程安全？建议也在锁内或确保 task_manager 安全）
+        self.task_manager.stop_task("3.2")
+
         def build_message():
             return {
                 "type": 1,
-                "deviceId": device_context.get_device_id(),
+                "deviceId": device_id,  # 使用缓存值，避免锁外读取 device_context
                 "state": 1,
                 "timestamp": int(time.time() * 1000)
             }
 
-        # 3. 启动周期任务（或只发一次）
         self.task_manager.start_task(
             task_id="3.2",
             frequency_hz=1.0,

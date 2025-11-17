@@ -61,7 +61,9 @@ def road_network_global_route_planner(
 
     # 获取经纬度
     coords = [parser.get_node_coordinate(nid) for nid in full_node_path]
-    lons, lats = zip(*coords)
+    # 只取每个点的前两个值（经度, 纬度）
+    lon_lat_pairs = [(x[0], x[1]) for x in coords]
+    lons, lats = zip(*lon_lat_pairs)
 
     # === Step 2: 正确计算航向角（ENU，输出为角度）===
     ref_lon, ref_lat = lons[0], lats[0]
@@ -69,7 +71,7 @@ def road_network_global_route_planner(
 
     eastings = []
     northings = []
-    for lon, lat in coords:
+    for lon, lat in lon_lat_pairs:
         cos_lat = np.cos(np.radians(ref_lat))
         east = (lon - ref_lon) * (np.pi / 180.0) * R * cos_lat
         north = (lat - ref_lat) * (np.pi / 180.0) * R
@@ -94,7 +96,7 @@ def road_network_global_route_planner(
     headings_deg = [float(np.degrees(h)) for h in headings_rad]
 
     # === Step 3: 插值 speed（内部用 m/s）===
-    speeds_mps = interpolate_speeds_along_path(coords, waypoints_internal)
+    speeds_mps = interpolate_speeds_along_path(lon_lat_pairs, waypoints_internal)
 
     # === Step 4: 10Hz 重采样（内部用 m/s 计算时间，但输出转回 km/h）===
     result_10hz = resample_trajectory_to_10hz(

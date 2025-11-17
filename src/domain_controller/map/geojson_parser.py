@@ -5,6 +5,8 @@ import networkx as nx
 import numpy as np
 from scipy.spatial import cKDTree
 
+from domain_controller.constants.constant import DEFAULT_MERGE_TOLERANCE_M
+
 
 class GeoJsonParser:
     def __init__(self, geojson_path: str, directed: bool = False, merge_tolerance_m: float = 1.0):
@@ -87,8 +89,7 @@ class GeoJsonParser:
                     self.G.add_edge(u, v, weight=dist)
                 else:
                     self.G.add_edge(u, v, weight=dist)
-        # 在 __init__ 末尾，建图完成后添加：
-        self._post_connect_nearby_nodes(max_gap_m=20.0)
+        self._post_connect_nearby_nodes(max_gap_m=DEFAULT_MERGE_TOLERANCE_M)
 
     def _post_connect_nearby_nodes(self, max_gap_m: float = 5.0):
         """连接距离小于 max_gap_m 但未连通的节点（修复断裂）"""

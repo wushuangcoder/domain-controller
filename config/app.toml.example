@@ -13,6 +13,15 @@ control = "control1761124133717channel"
 # 状态通道
 status = "STATUSResult"
 
+[algorithm]
+# 规划算法
+# 大圆算法，只走直线（默认） geodesic_dynamic_trajectory
+# A*算法，根据Geojson地图路径规划 road_network_global_route_planner
+name = "road_network_global_route_planner"
+
+[map]
+# 只有road_network_global_route_planner时需要指定地图
+map_file = "map/tz.json"
 
 [test]
 # 注入机监控模拟（注入机发的数据，非域控发）
@@ -21,6 +30,8 @@ monitor_flag = false
 perception_flag = false
 # 仿真数据模拟开关
 simulation_flag = false
+# 默认速度
+reference_speed = 20.0
 
 [logging]
 # 可选: DEBUG, INFO, WARNING, ERROR, CRITICAL

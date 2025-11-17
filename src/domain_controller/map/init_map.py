@@ -11,10 +11,10 @@ def init_map_data():
         map_config = ConfigLoader.get_map_config()
         map_file = map_config.get("map_file")
         if map_file is None:
-            raise Exception("地图文件为空")
+            raise Exception(f"地图文件为空")
         file_path = Path(map_file)
         if not file_path.is_file():
-            raise Exception("地图文件不存在")
+            raise Exception(f"地图文件不存在:{map_file}")
         parser = GeoJsonParser(map_file)
         print(f"地图文件: {map_file}")
         return parser

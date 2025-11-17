@@ -1,5 +1,5 @@
 [build-system]
-requires = ["hatchling"]  # 👈 推荐用 hatchling（更轻量，uv 官方推荐）
+requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
@@ -14,6 +14,8 @@ dependencies = [
     "numpy>=2.3.4",
     "redis>=7.0.0",
     "scipy>=1.16.3",
+    "scipy-stubs==1.16.3.0",
+    "tzdata>=2025.2",
 ]
 
 [project.optional-dependencies]

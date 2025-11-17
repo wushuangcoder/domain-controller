@@ -4,6 +4,7 @@ from domain_controller.algorithm.geodesic_dynamic_trajectory import geodesic_dyn
 from domain_controller.algorithm.road_network_global_route_planner import road_network_global_route_planner
 from domain_controller.map.init_map import MAP_DATA
 from domain_controller.util.device_context import device_context
+from domain_controller.util.logger_setup import LoggerSetup
 
 # ===== 全局可变注册表（核心）=====
 _HANDLERS: Dict[str, Callable] = {}
@@ -12,6 +13,8 @@ _HANDLERS: Dict[str, Callable] = {}
 # ===== 统一后处理函数 =====
 def standardize(result):
     device_context.clear_simulation_queue()
+    logging = LoggerSetup.get_logger()
+    logging.info(f"✅ 算法处理完成,共生成: {len(result)}个轨迹点")
     device_context.enqueue_main_batch(result)
 
 
