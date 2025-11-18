@@ -191,9 +191,12 @@ def resample_trajectory_to_10hz(
     new_lons = np.interp(new_timestamps, timestamps, lons)
     new_lats = np.interp(new_timestamps, timestamps, lats)
     new_speeds = np.interp(new_timestamps, timestamps, speeds_arr)
-    new_headings = np.interp(new_timestamps, timestamps, headings_arr)
 
-    # 归一化 heading 到 [-180, 180)
+    headings_rad = np.radians(headings_arr)
+    headings_unwrapped = np.unwrap(headings_rad)
+    new_headings_rad = np.interp(new_timestamps, timestamps, headings_unwrapped)
+    new_headings = np.degrees(new_headings_rad)
+    # 归一化到 [-180, 180)
     new_headings = (new_headings + 180) % 360 - 180
 
     return [
