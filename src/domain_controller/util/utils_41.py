@@ -17,3 +17,26 @@ class Strategy41Utils:
     @staticmethod
     def should_enable_perception(config) -> bool:
         return config and to_bool(config.get("perception_flag"))
+
+    @staticmethod
+    def infer_indicator_status(course_angle: float, prev_course_angle: float, threshold_deg: float = 5.0) -> int:
+        """
+        根据当前和上一帧的航向角变化判断转向灯状态。
+
+        Args:
+            course_angle: 当前航向角 [0, 360)
+            prev_course_angle: 上一帧航向角 [0, 360)
+            threshold_deg: 判定转向的最小角度变化（默认 5 度）
+
+        Returns:
+            0: 关闭, 1: 左转, 2: 右转
+        """
+        # 归一化角度差到 [-180, 180)
+        delta = (course_angle - prev_course_angle + 180) % 360 - 180
+
+        if abs(delta) < threshold_deg:
+            return 0  # 未明显转向
+        elif delta > 0:
+            return 2  # 右转（航向角增大，顺时针）
+        else:
+            return 1  # 左转（航向角减小，逆时针）

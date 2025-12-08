@@ -132,6 +132,9 @@ class Strategy41(CommandStrategy):
                 LoggerSetup.get_logger().error("❌ device_id 未设置")
                 return None
 
+            # 上一帧航向角
+            prev_course_angle = self.last_state.get("courseAngle", 0)
+
             if car_data:
                 try:
                     self.last_state = {
@@ -150,6 +153,10 @@ class Strategy41(CommandStrategy):
             else:
                 self.last_state["speed"] = 0
 
+            # 当前航向角
+            course_angle = self.last_state.get("courseAngle", 0)
+            indicator_status = Strategy41Utils.infer_indicator_status(course_angle, prev_course_angle)
+
             trajectory = TrajectoryBuilder.build_minimal(
                 id=self.last_state["device_id"],
                 frameId=counter[0],
@@ -158,7 +165,8 @@ class Strategy41(CommandStrategy):
                 longitude=self.last_state["longitude"],
                 latitude=self.last_state["latitude"],
                 courseAngle=self.last_state["courseAngle"],
-                speed=self.last_state["speed"]
+                speed=self.last_state["speed"],
+                indicatorStatus=indicator_status
             )
 
             trajectory_list = [trajectory]
