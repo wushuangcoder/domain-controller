@@ -156,6 +156,10 @@ class Strategy41(CommandStrategy):
             # 当前航向角
             course_angle = self.last_state.get("courseAngle", 0)
             indicator_status = Strategy41Utils.infer_indicator_status(course_angle, prev_course_angle)
+            # 如果速度为0，亮双闪灯(双闪灯状态（0：关闭 1：打开）)
+            blinker_status = 0
+            if self.last_state.get("speed", 0) < 1:
+                blinker_status = 1
 
             trajectory = TrajectoryBuilder.build_minimal(
                 id=self.last_state["device_id"],
@@ -166,7 +170,8 @@ class Strategy41(CommandStrategy):
                 latitude=self.last_state["latitude"],
                 courseAngle=self.last_state["courseAngle"],
                 speed=self.last_state["speed"],
-                indicatorStatus=indicator_status
+                indicatorStatus=indicator_status,
+                blinkerStatus=blinker_status
             )
 
             trajectory_list = [trajectory]
