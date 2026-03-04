@@ -40,7 +40,7 @@ def list_handlers() -> list:
     return list(_HANDLERS.keys())
 
 
-@register_handler("road_network_global_route_planner")
+@register_handler("geodesic_dynamic_trajectory")
 def handle_geodesic_dynamic_trajectory():
     return geodesic_dynamic_trajectory(device_context.get_waypoints())
 
