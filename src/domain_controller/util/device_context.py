@@ -19,6 +19,10 @@ class DeviceContext:
                     instance._device_id: Optional[str] = None
                     instance._device_id_lock = threading.Lock()
 
+                    # 3.1 下发的控制要求，供 4.2 上报读取；None 表示尚未下发
+                    instance._requires_control: Optional[int] = None
+                    instance._requires_control_lock = threading.Lock()
+
                     instance._waypoints: List[Dict[str, Any]] = []
                     instance._waypoints_lock = threading.Lock()
 
@@ -40,6 +44,14 @@ class DeviceContext:
     def get_device_id(self) -> Optional[str]:
         with self._device_id_lock:
             return self._device_id
+
+    def set_requires_control(self, value: int) -> None:
+        with self._requires_control_lock:
+            self._requires_control = int(value)
+
+    def get_requires_control(self) -> Optional[int]:
+        with self._requires_control_lock:
+            return self._requires_control
 
     def set_waypoints(self, waypoints: List[Dict[str, Any]]) -> None:
         with self._waypoints_lock:
@@ -124,6 +136,9 @@ class DeviceContext:
 
         with self._simulation_queue_lock:
             self._simulation_queue.clear()
+
+        with self._requires_control_lock:
+            self._requires_control = None
 
 
 # 全局单例

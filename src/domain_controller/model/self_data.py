@@ -10,6 +10,9 @@ class ReportBuilder:
             trajectory_list: List[Dict[str, Any]],
             timestamp_type: str = "CREATE_TIME",
             runtime_timestamp: str | None = None,
+            *,
+            requiresControl: int,
+            controlled: int = 1,
     ) -> Dict[str, Any]:
         if runtime_timestamp is None:
             runtime_timestamp = str(int(time.time() * 1000))
@@ -18,6 +21,8 @@ class ReportBuilder:
             "value": {
                 "timestampType": timestamp_type,
                 "timestamp": runtime_timestamp,
+                "requiresControl": int(requiresControl),
+                "controlled": int(controlled),
                 "value": trajectory_list,
             },
         }

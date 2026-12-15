@@ -4,6 +4,7 @@ from typing import Dict, Any, List
 from .base_strategy import CommandStrategy
 from domain_controller.util.device_context import device_context
 from domain_controller.util.logger_setup import LoggerSetup
+from domain_controller.util.utils_41 import Strategy41Utils
 import time
 
 from domain_controller.controller.config_loader import ConfigLoader
@@ -78,10 +79,27 @@ class Strategy31(CommandStrategy):
         logger = LoggerSetup.get_logger()
         logger.info(f"收到3.1协议: {parsed_json}")
 
-        params = parsed_json.get("params")
+        params = parsed_json.get("params") or {}
         participant_trajectories = params.get("participantTrajectories")
         test_type = params.get("type")
         logger.info(f"✅ 测试类型: {test_type}")
+
+        # 3.1 下发控制要求，存入全局上下文供 4.2 上报使用
+        raw_requires = params.get(
+            "requiresControl",
+            params.get(
+                "requires_control",
+                parsed_json.get("requiresControl", parsed_json.get("requires_control")),
+            ),
+        )
+        requires_control = Strategy41Utils.parse_flag(raw_requires)
+        if requires_control is None:
+            logger.warning(
+                f"⚠️ 3.1 缺少有效的 requiresControl（原始值: {raw_requires!r}），按 0 记录"
+            )
+            requires_control = 0
+        device_context.set_requires_control(requires_control)
+        logger.info(f"✅ requiresControl = {requires_control}")
 
         speed = self.config.get("reference_speed", DEFAULT_SPEED)
         trajectories = parse_participant_trajectories(participant_trajectories, speed)

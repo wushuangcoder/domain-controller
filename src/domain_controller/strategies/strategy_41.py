@@ -100,6 +100,9 @@ class Strategy41(CommandStrategy):
         # 初始化随机数
         self.random_numbers = Strategy41Utils.init_random_numbers(self.config)
 
+        if device_context.get_requires_control() is None:
+            logger.warning("⚠️ 尚未收到 3.1 的 requiresControl，4.2 上报按 0 处理")
+
         # 启动轨迹上报任务
         self._start_trajectory_task()
 
@@ -183,10 +186,17 @@ class Strategy41(CommandStrategy):
                 trajectory_list.extend(generate_perception_car_data(split_nums[1], trajectory))
                 trajectory_list.extend(generate_perception_unknown_data(split_nums[2], trajectory))
 
+            requires_control = device_context.get_requires_control()
+            if requires_control is None:
+                requires_control = 0
+            controlled = 1
+
             self_data = ReportBuilder.build(
                 "trajectory", trajectory_list,
                 timestamp_type="CREATE_TIME",
-                runtime_timestamp=global_ts
+                runtime_timestamp=global_ts,
+                requiresControl=requires_control,
+                controlled=controlled,
             )
 
             result = {self.main_channel: self_data}
@@ -198,7 +208,9 @@ class Strategy41(CommandStrategy):
                         source=self.main_channel_merge,
                         timestamp=global_ts,
                         timestampType="",
-                        value=trajectory_list
+                        value=trajectory_list,
+                        requiresControl=requires_control,
+                        controlled=controlled,
                     )
                 ]
                 self.sim_handler.process_simulation_data(parts, self.main_channel_merge, global_ts)
@@ -208,7 +220,13 @@ class Strategy41(CommandStrategy):
                     caseId=self.case_id,
                     participantTrajectories=parts
                 )
-                result[self.main_channel_merge] = asdict(fusion)
+                fusion_dict = asdict(fusion)
+                # 没有实际值的角色不输出这两个 key（obstacles/trafficLight 等）
+                for participant in fusion_dict.get("participantTrajectories", []):
+                    for key in ("requiresControl", "controlled"):
+                        if participant.get(key) is None:
+                            participant.pop(key, None)
+                result[self.main_channel_merge] = fusion_dict
 
             return result
 

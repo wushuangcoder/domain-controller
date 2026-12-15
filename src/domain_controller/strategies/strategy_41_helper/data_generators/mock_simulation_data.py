@@ -52,7 +52,9 @@ class MockSimulationData:
                             source=main_merge_channel,
                             timestamp=timestamp,
                             timestampType="",
-                            value=data
+                            value=data,
+                            requiresControl=None,
+                            controlled=None,
                         ))
                 if mv_trajectory_flag:
                     data = self.mock_mv_trajectory_data()
@@ -62,7 +64,9 @@ class MockSimulationData:
                             source=main_merge_channel,
                             timestamp=timestamp,
                             timestampType="",
-                            value=data
+                            value=data,
+                            requiresControl=0,
+                            controlled=0,
                         ))
                 if traffic_light_flag:
                     data = self.mock_traffic_light_data()
@@ -72,7 +76,9 @@ class MockSimulationData:
                             source=main_merge_channel,
                             timestamp=timestamp,
                             timestampType="",
-                            value=data
+                            value=data,
+                            requiresControl=None,
+                            controlled=None,
                         ))
 
     def mock_obstacles_data(self) -> List[Dict[str, Any]]:

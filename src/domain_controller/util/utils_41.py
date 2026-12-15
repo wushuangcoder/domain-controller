@@ -1,9 +1,24 @@
-from typing import List
+from typing import Any, List
 
 from domain_controller.util.utils import generate_unique_random_numbers, to_bool
 
 
 class Strategy41Utils:
+    @staticmethod
+    def parse_flag(value: Any) -> int | None:
+        """0/1 值统一转换；缺失或无法识别返回 None。"""
+        if isinstance(value, bool):
+            return 1 if value else 0
+        if isinstance(value, (int, float)):
+            return 1 if value else 0
+        if isinstance(value, str):
+            v = value.strip().lower()
+            if v in ("1", "true", "yes", "on"):
+                return 1
+            if v in ("0", "false", "no", "off"):
+                return 0
+        return None
+
     @staticmethod
     def init_random_numbers(config) -> List[int]:
         if config and to_bool(config.get("perception_flag")):

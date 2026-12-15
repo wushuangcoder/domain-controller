@@ -6,6 +6,7 @@ from domain_controller.constants.fusion_role_enum import FusionRole
 from domain_controller.model.funsion_data import ParticipantTrajectory
 from domain_controller.util.device_context import device_context
 from domain_controller.util.logger_setup import LoggerSetup
+from domain_controller.util.utils_41 import Strategy41Utils
 
 
 class SimulationHandler:
@@ -47,6 +48,11 @@ class SimulationHandler:
         trajectory_list = value.get("value")
         obstacles = value.get("obstacles")
         traffic_light = value.get("trafficLight")
+        # 只有 mvSimulation 透传仿真数据里的实际值；没有则为 None（不上报 key）
+        requires_control = Strategy41Utils.parse_flag(
+            value.get("requiresControl", value.get("requires_control"))
+        )
+        controlled = Strategy41Utils.parse_flag(value.get("controlled"))
 
         if trajectory_list:
             participant_trajectories.append(ParticipantTrajectory(
@@ -54,7 +60,9 @@ class SimulationHandler:
                 source=main_merge_channel,
                 timestamp=timestamp,
                 timestampType="",
-                value=trajectory_list
+                value=trajectory_list,
+                requiresControl=requires_control,
+                controlled=controlled,
             ))
 
         if obstacles:
@@ -64,7 +72,9 @@ class SimulationHandler:
                 source=main_merge_channel,
                 timestamp=timestamp,
                 timestampType="",
-                value=obstacles
+                value=obstacles,
+                requiresControl=None,
+                controlled=None,
             ))
 
         if traffic_light:
@@ -78,5 +88,7 @@ class SimulationHandler:
                 source=main_merge_channel,
                 timestamp=timestamp,
                 timestampType="",
-                value=new_traffic_light
+                value=new_traffic_light,
+                requiresControl=None,
+                controlled=None,
             ))
