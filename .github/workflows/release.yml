@@ -14,8 +14,33 @@ env:
   UV_CACHE_DIR: ${{ github.workspace }}/.uv-cache
 
 jobs:
-  # 三个平台并行打包；不依赖 Release，失败也不会留下空 Release
+  # 先建 draft Release：各平台直接上传资产，绕开 artifact 下载服务
+  create-draft-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # 需要完整提交信息作为 Release 说明
+
+      - name: 创建或复用 draft Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG 已存在，复用"
+            exit 0
+          fi
+          COMMIT_MESSAGE=$(git log -1 --pretty=format:%B "$GITHUB_SHA")
+          gh release create "$TAG" \
+            --draft \
+            --title "Release $TAG" \
+            --notes "$COMMIT_MESSAGE"
+
+  # 三个平台并行打包，产物直接传到 draft Release
   build-binaries:
+    needs: create-draft-release
     strategy:
       fail-fast: false
       matrix:
@@ -61,12 +86,14 @@ jobs:
       - name: 执行打包脚本
         run: uv run --python ${{ env.PYTHON_VERSION }} python build.py
 
-      - name: 上传构建产物
-        uses: actions/upload-artifact@v4
-        with:
-          name: domain-controller-${{ matrix.name }}
-          path: domain-controller-${{ matrix.name }}.${{ matrix.archive_ext }}
-          if-no-files-found: error
+      - name: 上传二进制到 draft Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          ARCHIVE="domain-controller-${{ matrix.name }}.${{ matrix.archive_ext }}"
+          gh release upload "$TAG" "$ARCHIVE" --clobber
 
   # Docker 多架构构建与推送，与二进制打包并行
   build-docker:
@@ -114,35 +141,35 @@ jobs:
           provenance: false
           sbom: false
 
-  # 两个构建都成功后才创建 Release，避免空 Release / 缺资产
-  create-release:
+  # 两个构建都成功后才把 draft 转为正式 Release，避免空 Release / 缺资产
+  publish-release:
     needs:
       - build-binaries
       - build-docker
     runs-on: ubuntu-latest
 
     steps:
-      - name: 检出代码
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0  # 需要 tag 与完整提交信息
-
-      - name: 下载全部二进制包
-        uses: actions/download-artifact@v4
-        with:
-          path: dist-assets
-          merge-multiple: true
-
-      - name: 创建 Release 并上传资产（可重跑）
+      - name: 发布 Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${GITHUB_REF#refs/tags/}"
-          COMMIT_MESSAGE=$(git log -1 --pretty=format:%B "$GITHUB_SHA")
+          gh release edit "$TAG" --draft=false
 
-          gh release view "$TAG" >/dev/null 2>&1 || \
-            gh release create "$TAG" \
-              --title "Release $TAG" \
-              --notes "$COMMIT_MESSAGE"
+  # 任一构建失败时删除 draft，下次打 tag 重新开始
+  cleanup-draft-on-failure:
+    needs:
+      - create-draft-release
+      - build-binaries
+      - build-docker
+      - publish-release
+    if: failure()
+    runs-on: ubuntu-latest
 
-          gh release upload "$TAG" dist-assets/* --clobber
+    steps:
+      - name: 删除未发布的 draft Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          gh release delete "$TAG" --yes || true
