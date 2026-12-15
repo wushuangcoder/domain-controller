@@ -109,6 +109,10 @@ jobs:
             ${{ steps.meta.outputs.image }}:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
+          # 阿里云 ACR 不认 attestation 产生的 application/vnd.oci.empty.v1+json
+          # （报 unknown manifest class），关闭 provenance/SBOM
+          provenance: false
+          sbom: false
 
   # 两个构建都成功后才创建 Release，避免空 Release / 缺资产
   create-release:
