@@ -8,29 +8,14 @@ on:
 permissions:
   contents: write
 
+env:
+  PYTHON_VERSION: "3.12"
+  # 统一缓存目录，Windows/Linux/macOS 都能用 actions/cache
+  UV_CACHE_DIR: ${{ github.workspace }}/.uv-cache
+
 jobs:
-  create-release:
-    runs-on: ubuntu-latest
-    steps:
-      - name: 检出代码
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0  # 确保能获取到 tag 和完整历史
-
-      - name: 创建 GitHub Release
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          TAG="${GITHUB_REF#refs/tags/}"
-          # 获取打 tag 的 commit 的完整提交信息（第一行为标题，后续为正文）
-          COMMIT_MESSAGE=$(git log -1 --pretty=format:%B "$GITHUB_SHA")
-          
-          gh release create "$TAG" \
-            --title "Release $TAG" \
-            --notes "$COMMIT_MESSAGE"
-
-  build-and-upload:
-    needs: create-release
+  # 三个平台并行打包；不依赖 Release，失败也不会留下空 Release
+  build-binaries:
     strategy:
       fail-fast: false
       matrix:
@@ -52,70 +37,108 @@ jobs:
       - name: 检出代码
         uses: actions/checkout@v4
 
-      - name: 设置 Python 3.12
+      - name: 设置 Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: 缓存 uv 依赖
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.UV_CACHE_DIR }}
+          key: uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+          restore-keys: |
+            uv-${{ runner.os }}-
 
       - name: 安装 uv
         run: |
-          pip install --upgrade pip
-          pip install uv
+          python -m pip install --upgrade pip
+          python -m pip install uv
 
       - name: 同步项目依赖（含开发依赖）
-        run: uv sync --all-extras
+        run: uv sync --all-extras --python ${{ env.PYTHON_VERSION }}
 
       - name: 执行打包脚本
-        run: uv run python build.py
+        run: uv run --python ${{ env.PYTHON_VERSION }} python build.py
 
-      - name: 上传发布包
-        shell: bash
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          ARCHIVE="domain-controller-${{ matrix.name }}.${{ matrix.archive_ext }}"
-          echo "Uploading: $ARCHIVE"
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: domain-controller-${{ matrix.name }}
+          path: domain-controller-${{ matrix.name }}.${{ matrix.archive_ext }}
+          if-no-files-found: error
 
-          if [ ! -f "$ARCHIVE" ]; then
-            echo "❌ Archive not found: ./$ARCHIVE"
-            ls -la
-            exit 1
-          fi
-
-          gh release upload "${GITHUB_REF#refs/tags/}" "$ARCHIVE" --clobber
-
-  build-and-push-docker-to-aliyun:
-    needs: create-release
+  # Docker 多架构构建与推送，与二进制打包并行
+  build-docker:
     runs-on: ubuntu-latest
+
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
 
+      - name: 设置 QEMU（构建 arm64 需要）
+        uses: docker/setup-qemu-action@v3
+
+      - name: 设置 Buildx
+        uses: docker/setup-buildx-action@v3
+
       - name: 登录阿里云容器镜像仓库
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ secrets.ALIYUN_REGISTRY }}
+          username: ${{ secrets.ALIYUN_REGISTRY_USER }}
+          password: ${{ secrets.ALIYUN_REGISTRY_PASSWORD }}
+
+      - name: 生成镜像地址与标签
+        id: meta
         run: |
-          echo "${{ secrets.ALIYUN_REGISTRY_PASSWORD }}" | \
-          docker login --username "${{ secrets.ALIYUN_REGISTRY_USER }}" \
-                       --password-stdin "${{ secrets.ALIYUN_REGISTRY }}"
+          TAG="${GITHUB_REF#refs/tags/}"
+          IMAGE="${{ secrets.ALIYUN_REGISTRY }}/${{ secrets.ALIYUN_NAME_SPACE }}/domain-controller"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
 
-      - name: 提取版本标签
-        id: get_version
-        run: echo "version=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
+      - name: 构建并推送多架构镜像
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}
+            ${{ steps.meta.outputs.image }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
-      - name: 构建并推送 Docker 镜像
+  # 两个构建都成功后才创建 Release，避免空 Release / 缺资产
+  create-release:
+    needs:
+      - build-binaries
+      - build-docker
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # 需要 tag 与完整提交信息
+
+      - name: 下载全部二进制包
+        uses: actions/download-artifact@v4
+        with:
+          path: dist-assets
+          merge-multiple: true
+
+      - name: 创建 Release 并上传资产（可重跑）
         env:
-          REGISTRY: ${{ secrets.ALIYUN_REGISTRY }}
-          NAMESPACE: ${{ secrets.ALIYUN_NAME_SPACE }}
-          IMAGE_NAME: domain-controller
-          TAG: ${{ steps.get_version.outputs.version }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          FULL_IMAGE="${REGISTRY}/${NAMESPACE}/${IMAGE_NAME}:${TAG}"
-          LATEST_IMAGE="${REGISTRY}/${NAMESPACE}/${IMAGE_NAME}:latest"
+          TAG="${GITHUB_REF#refs/tags/}"
+          COMMIT_MESSAGE=$(git log -1 --pretty=format:%B "$GITHUB_SHA")
 
-          echo "Building and pushing: $FULL_IMAGE"
-          docker build -t "$FULL_IMAGE" -f Dockerfile .
+          gh release view "$TAG" >/dev/null 2>&1 || \
+            gh release create "$TAG" \
+              --title "Release $TAG" \
+              --notes "$COMMIT_MESSAGE"
 
-          echo "Tagging latest: $LATEST_IMAGE"
-          docker tag "$FULL_IMAGE" "$LATEST_IMAGE"
-
-          docker push "$FULL_IMAGE"
-          docker push "$LATEST_IMAGE"
+          gh release upload "$TAG" dist-assets/* --clobber

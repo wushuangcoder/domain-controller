@@ -56,6 +56,8 @@ def get_executable_name():
 def main():
     # ✅ 关键修复：避免使用 emoji（Windows CI 会崩溃）
     print("[BUILD] Starting build for domain-controller...\n")
+    # 固化产物使用的解释器，便于排查跨平台/跨版本差异
+    print(f"[INFO] Python {platform.python_version()} @ {sys.executable}")
 
     # 1. 检查 config 是否存在
     config_exists = ensure_config_exists()
