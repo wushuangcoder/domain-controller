@@ -191,12 +191,13 @@ class Strategy41(CommandStrategy):
                 requires_control = 0
             controlled = 1
 
+            # 受控标识按点上报：主通道与融合 av 共用同一份 trajectory_list
+            Strategy41Utils.apply_control_flags(trajectory_list, requires_control, controlled)
+
             self_data = ReportBuilder.build(
                 "trajectory", trajectory_list,
                 timestamp_type="CREATE_TIME",
                 runtime_timestamp=global_ts,
-                requiresControl=requires_control,
-                controlled=controlled,
             )
 
             result = {self.main_channel: self_data}
@@ -209,8 +210,6 @@ class Strategy41(CommandStrategy):
                         timestamp=global_ts,
                         timestampType="",
                         value=trajectory_list,
-                        requiresControl=requires_control,
-                        controlled=controlled,
                     )
                 ]
                 self.sim_handler.process_simulation_data(parts, self.main_channel_merge, global_ts)
@@ -220,13 +219,7 @@ class Strategy41(CommandStrategy):
                     caseId=self.case_id,
                     participantTrajectories=parts
                 )
-                fusion_dict = asdict(fusion)
-                # 没有实际值的角色不输出这两个 key（obstacles/trafficLight 等）
-                for participant in fusion_dict.get("participantTrajectories", []):
-                    for key in ("requiresControl", "controlled"):
-                        if participant.get(key) is None:
-                            participant.pop(key, None)
-                result[self.main_channel_merge] = fusion_dict
+                result[self.main_channel_merge] = asdict(fusion)
 
             return result
 

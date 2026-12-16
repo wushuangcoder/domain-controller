@@ -20,6 +20,17 @@ class Strategy41Utils:
         return None
 
     @staticmethod
+    def apply_control_flags(points: List[dict], requires_control: int, controlled: int) -> None:
+        """
+        把受控标识写到每个轨迹点（value[] 的每个元素）。
+        主车点使用 3.1 下发的真实值，感知假数据标记为不受控/未控制。
+        """
+        for point in points:
+            is_main = Strategy41Utils.parse_flag(point.get("isPerception")) != 1
+            point["requiresControl"] = int(requires_control) if is_main else 0
+            point["controlled"] = int(controlled) if is_main else 0
+
+    @staticmethod
     def init_random_numbers(config) -> List[int]:
         if config and to_bool(config.get("perception_flag")):
             return generate_unique_random_numbers(10000, 100000, 100)

@@ -48,21 +48,34 @@ class SimulationHandler:
         trajectory_list = value.get("value")
         obstacles = value.get("obstacles")
         traffic_light = value.get("trafficLight")
-        # 只有 mvSimulation 透传仿真数据里的实际值；没有则为 None（不上报 key）
-        requires_control = Strategy41Utils.parse_flag(
+        # 兼容旧仿真数据：信封层的值作为点位缺失时的兜底
+        fallback_requires_control = Strategy41Utils.parse_flag(
             value.get("requiresControl", value.get("requires_control"))
         )
-        controlled = Strategy41Utils.parse_flag(value.get("controlled"))
+        fallback_controlled = Strategy41Utils.parse_flag(value.get("controlled"))
 
         if trajectory_list:
+            # 受控标识按点透传；点位没有时回退到信封层，避免输出 null
+            for point in trajectory_list:
+                requires_control = Strategy41Utils.parse_flag(
+                    point.get("requiresControl", point.get("requires_control"))
+                )
+                controlled = Strategy41Utils.parse_flag(point.get("controlled"))
+                if requires_control is None:
+                    requires_control = fallback_requires_control
+                if controlled is None:
+                    controlled = fallback_controlled
+                if requires_control is not None:
+                    point["requiresControl"] = requires_control
+                if controlled is not None:
+                    point["controlled"] = controlled
+
             participant_trajectories.append(ParticipantTrajectory(
                 role=FusionRole.MV_SIMULATION.value,
                 source=main_merge_channel,
                 timestamp=timestamp,
                 timestampType="",
                 value=trajectory_list,
-                requiresControl=requires_control,
-                controlled=controlled,
             ))
 
         if obstacles:
@@ -73,8 +86,6 @@ class SimulationHandler:
                 timestamp=timestamp,
                 timestampType="",
                 value=obstacles,
-                requiresControl=None,
-                controlled=None,
             ))
 
         if traffic_light:
@@ -89,6 +100,4 @@ class SimulationHandler:
                 timestamp=timestamp,
                 timestampType="",
                 value=new_traffic_light,
-                requiresControl=None,
-                controlled=None,
             ))
