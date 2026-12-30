@@ -63,10 +63,29 @@ def main():
     signal.signal(signal.SIGINT, graceful_shutdown)
     signal.signal(signal.SIGTERM, graceful_shutdown)
 
-    # 7. 主线程阻塞等待 shutdown_event（优雅方式）
+    # 7. 主线程阻塞等待 shutdown_event（优雅方式），并兜底监控监听线程存活
+    max_listener_restarts = 5
+    listener_restarts = 0
     try:
         while not shutdown_event.is_set():
-            time.sleep(0.5)  # 轻量轮询
+            time.sleep(0.5)
+            if listener_thread.is_alive():
+                listener_restarts = 0
+                continue
+            if shutdown_event.is_set():
+                break
+            if listener_restarts >= max_listener_restarts:
+                logger.critical(
+                    f"🛑 监听线程连续退出 {listener_restarts} 次，退出进程以触发容器重启"
+                )
+                shutdown_event.set()
+                sys.exit(1)
+            listener_restarts += 1
+            logger.error(
+                f"⚠️ 监听线程已退出，重新启动监听线程 ({listener_restarts}/{max_listener_restarts})"
+            )
+            listener_thread = threading.Thread(target=subscriber.start_listening, daemon=True)
+            listener_thread.start()
     except KeyboardInterrupt:
         # 双重保险：万一信号未触发
         graceful_shutdown(signal.SIGINT, None)

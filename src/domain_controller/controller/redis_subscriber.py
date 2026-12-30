@@ -110,65 +110,52 @@ class RedisSubscriber:
             self.logger.error(f"💥 Redis ping 发生未预期错误: {e}")
             return float('inf')
 
-    def _reconnect_and_resubscribe(self) -> bool:
-        """尝试重新连接 Redis 并恢复订阅状态"""
-        max_retries = 5
-        base_delay = 1.0  # 秒
+    def _reconnect_and_resubscribe(self, attempt: int = 1) -> bool:
+        """尝试重新连接 Redis 并恢复订阅状态，单次尝试；失败返回 False。"""
+        try:
+            self.logger.info(f"🔄 尝试重新连接 Redis (第 {attempt} 次)...")
 
-        for attempt in range(1, max_retries + 1):
-            try:
-                self.logger.info(f"🔄 尝试重新连接 Redis (第 {attempt}/{max_retries} 次)...")
+            # 关闭旧连接（如果存在）
+            if hasattr(self, '_pubsub') and self._pubsub:
+                try:
+                    self._pubsub.close()
+                except Exception:
+                    pass
 
-                # 关闭旧连接（如果存在）
-                if hasattr(self, '_pubsub') and self._pubsub:
-                    try:
-                        self._pubsub.close()
-                    except Exception:
-                        pass
+            # 重建 client
+            self.client = redis.Redis(
+                host=self.redis_config["host"],
+                port=self.redis_config["port"],
+                password=self.redis_config["password"],
+                db=self.redis_config["db"],
+                socket_connect_timeout=3,
+                socket_timeout=3,
+                decode_responses=True,
+            )
+            self.client.ping()
 
-                # 重建 client
-                self.client = redis.Redis(
-                    host=self.redis_config["host"],
-                    port=self.redis_config["port"],
-                    password=self.redis_config["password"],
-                    db=self.redis_config["db"],
-                    socket_connect_timeout=3,
-                    socket_timeout=3,
-                    decode_responses=True,
-                )
-                self.client.ping()
+            # 重建 pubsub
+            self._pubsub = self.client.pubsub()
 
-                # 重建 pubsub
-                self._pubsub = self.client.pubsub()
-
-                # 重新订阅所有已注册的 channel
-                with self._channel_lock:
-                    channels_to_resub = list(self._channel_callbacks.keys())
-                    if channels_to_resub:
-                        self._pubsub.subscribe(*channels_to_resub)
-                        self._subscribed_channels = set(channels_to_resub)
-                        self.logger.info(f"✅ 重连成功，已恢复订阅: {channels_to_resub}")
-                    else:
-                        self._subscribed_channels.clear()
-                        self.logger.info("✅ 重连成功，但当前无订阅通道")
-
-                return True
-
-            except redis.RedisError as e:
-                self.logger.warning(f"⚠️ 重连失败 (第 {attempt} 次): {e}")
-                if attempt < max_retries:
-                    # 指数退避 + 随机抖动
-                    delay = min(base_delay * (2 ** (attempt - 1)), 30.0)
-                    jitter = random.uniform(0, 0.5)
-                    time.sleep(delay + jitter)
+            # 重新订阅所有已注册的 channel
+            with self._channel_lock:
+                channels_to_resub = list(self._channel_callbacks.keys())
+                if channels_to_resub:
+                    self._pubsub.subscribe(*channels_to_resub)
+                    self._subscribed_channels = set(channels_to_resub)
+                    self.logger.info(f"✅ 重连成功，已恢复订阅: {channels_to_resub}")
                 else:
-                    self.logger.error("❌ 达到最大重试次数，放弃重连")
-                    return False
-            except Exception as e:
-                self.logger.exception(f"💥 重连过程中发生未预期错误: {e}")
-                return False
+                    self._subscribed_channels.clear()
+                    self.logger.info("✅ 重连成功，但当前无订阅通道")
 
-        return False
+            return True
+
+        except redis.RedisError as e:
+            self.logger.warning(f"⚠️ 重连失败 (第 {attempt} 次): {e}")
+            return False
+        except Exception as e:
+            self.logger.exception(f"💥 重连过程中发生未预期错误: {e}")
+            return False
 
     def start_listening(self, poll_timeout: float = 0.1) -> None:
         """
@@ -211,9 +198,19 @@ class RedisSubscriber:
                 if self._stop_event.is_set():
                     break
 
-                # 尝试重连
-                if not self._reconnect_and_resubscribe():
-                    self.logger.critical("🛑 无法恢复连接，退出监听循环")
+                # 无限重试直到恢复或收到停机信号；退避封顶 30s + 抖动
+                attempt = 0
+                while not self._stop_event.is_set():
+                    attempt += 1
+                    if self._reconnect_and_resubscribe(attempt):
+                        break
+                    delay = min(1.0 * (2 ** min(attempt - 1, 5)), 30.0)
+                    jitter = random.uniform(0, 0.5)
+                    self.logger.info(f"⏳ {delay + jitter:.1f} 秒后重试...")
+                    if self._stop_event.wait(delay + jitter):
+                        break
+
+                if self._stop_event.is_set():
                     break
 
             except KeyboardInterrupt:
